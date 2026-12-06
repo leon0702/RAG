@@ -3,7 +3,6 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
-import re
 
 SHA256 = '08def0c88a2372fe167196242f530dd616136a107e4cf224c85661fcce9eeb33'
 SECTIONS = [

@@ -246,4 +246,3 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
     except ERRORS as exc:
         trace.append({'error': f'{type(exc).__name__}: {exc}'})
         return finish('execution_error', 'model_or_tool_error')
-
