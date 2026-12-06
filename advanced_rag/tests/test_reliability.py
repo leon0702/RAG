@@ -42,6 +42,35 @@ class ReliabilityTests(unittest.TestCase):
                                       self.aliases, [])['sufficient'])
 
     @patch('advanced_rag.reliability.plan_turn')
+    def test_second_action_resolves_a_tracked_gap(self, plan):
+        plan.side_effect = [
+            {'tool_calls': [{'function': {'name': 'search_documents',
+                                          'arguments': {'query': 'pressure'}}}]},
+            {'tool_calls': [{'function': {'name': 'read_section',
+                                          'arguments': {'source': 'manual', 'section': '2'}}}]},
+        ]
+        tools = Mock()
+        tools.execute.side_effect = [
+            {'chunks': [self.chunk]},
+            {'chunks': [{'id': 'two', 'text': 'Maximum temperature is 70 C.', 'kind': 'text'}]},
+        ]
+        reviewer = Mock(metrics=[])
+        reviewer.chat.side_effect = [
+            {'content': json.dumps({'items': ['pressure', 'temperature']})},
+            {'content': json.dumps(report(row('pressure'),
+                                         row('temperature', 'missing', (), ())))},
+            {'content': json.dumps(report(row('pressure'),
+                                         row('temperature', ids=('E2',), quotes=('70 C',))))},
+        ]
+        answerer = Mock(metrics=[])
+        answerer.chat.return_value = {'content': json.dumps({
+            'status': 'answered', 'answer': '8 bar and 70 C.', 'citations': ['E1', 'E2']})}
+        result = run_reliable('pressure and temperature?', tools, Mock(metrics=[]),
+                              reviewer, answerer, 3, 3, 2000, 5)
+        self.assertEqual(result['status'], 'answered')
+        self.assertEqual(result['trace'][1]['resolved'], ['temperature'])
+
+    @patch('advanced_rag.reliability.plan_turn')
     def test_completion_gate_preserves_missing_fact_on_budget(self, plan):
         plan.return_value = {'tool_calls': [{'function': {
             'name': 'search_documents', 'arguments': {'query': 'pressure'}}}]}

@@ -69,4 +69,3 @@ if __name__ == '__main__':
         seen.add(key)
     with args.output.open('x', encoding='utf8') as stream:
         json.dump(aggregate(rows, reviews), stream, ensure_ascii=False, indent=2)
-
