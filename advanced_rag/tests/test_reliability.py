@@ -69,7 +69,7 @@ class ReliabilityTests(unittest.TestCase):
             {'id': 'two', 'text': '70 C', 'kind': 'text'}]}]
         reviewer = Mock(metrics=[])
         reviewer.chat.side_effect = [
-            {'content': json.dumps({'items': ['pressure', 'temperature']})},
+            {'content': json.dumps({'items': [dict(item=x, evidence_need='text') for x in ('pressure', 'temperature')]})},
             {'content': json.dumps(report(row('pressure'),
                                          row('temperature', 'missing', (), (), 'R2')))},
             TimeoutError('review timed out'),
@@ -98,7 +98,7 @@ class ReliabilityTests(unittest.TestCase):
         ]
         reviewer = Mock(metrics=[])
         reviewer.chat.side_effect = [
-            {'content': json.dumps({'items': ['pressure', 'temperature']})},
+            {'content': json.dumps({'items': [dict(item=x, evidence_need='text') for x in ('pressure', 'temperature')]})},
             {'content': json.dumps(report(row('pressure'),
                                          row('temperature', 'missing', (), (), 'R2')))},
             {'content': json.dumps(report(row('pressure'),
@@ -120,7 +120,7 @@ class ReliabilityTests(unittest.TestCase):
         tools.execute.return_value = {'chunks': [self.chunk]}
         reviewer = Mock(metrics=[])
         reviewer.chat.side_effect = [
-            {'content': json.dumps({'items': ['pressure', 'temperature']})},
+            {'content': json.dumps({'items': [dict(item=x, evidence_need='text') for x in ('pressure', 'temperature')]})},
             {'content': json.dumps(report(row('pressure')))},
         ]
         answerer = Mock(metrics=[])

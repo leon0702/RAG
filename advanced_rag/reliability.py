@@ -5,7 +5,7 @@ import time
 from .agent import FINAL_SCHEMA, answer_messages, parse_final, plan_turn, signature, tool_payload
 
 STATES = ['supported', 'missing', 'conflict', 'unsupported', 'ambiguous']
-TOOLS = ['search_documents', 'read_section', 'stop']
+TOOLS = ['search_documents', 'read_section', 'inspect_image', 'stop']
 ROW = {
     'type': 'object',
     'properties': {'requirement_id': {'type': 'string'}, 'item': {'type': 'string'}, 'state': {'type': 'string', 'enum': STATES},
@@ -68,8 +68,16 @@ def check_review(report, evidence, aliases, prior):
                  all(alias in lookup and evidence[lookup[alias]]['kind'] != 'image' and
                      quote.strip() and quote in evidence[lookup[alias]]['text']
                      for alias, quote in zip(ids, quotes)))
-        if not valid or (state in {'supported', 'conflict'} and
-                         len(ids) < (2 if state == 'conflict' else 1)):
+        requirement = by_id[requirement_id]
+        if valid and state == 'supported':
+            visual_ids = [alias for alias in ids
+                          if evidence[lookup[alias]]['kind'] == 'visual_observation']
+            if requirement.get('evidence_need') in {'visual', 'both'}:
+                valid = bool(visual_ids) and (requirement['evidence_need'] != 'both'
+                                               or len(visual_ids) < len(ids))
+        if (not valid or (state == 'unsupported' and requirement.get('evidence_need') == 'text')
+                or (state in {'supported', 'conflict'} and
+                    len(ids) < (2 if state == 'conflict' else 1))):
             rejected.append(requirement_id)
             state, ids, quotes = 'unchecked', [], []
         rows.append({**by_id[requirement_id], 'reviewed_label': row['item'],
@@ -85,23 +93,29 @@ def check_review(report, evidence, aliases, prior):
 
 
 def requirements_for(model, question):
+    item_schema = {'type': 'object', 'properties': {'item': {'type': 'string'},
+                   'evidence_need': {'type': 'string', 'enum': ['text', 'visual', 'both']}},
+                   'required': ['item', 'evidence_need'], 'additionalProperties': False}
     schema = {'type': 'object', 'properties': {'items': {
-        'type': 'array', 'items': {'type': 'string'}, 'minItems': 1, 'maxItems': 8}},
+        'type': 'array', 'items': item_schema, 'minItems': 1, 'maxItems': 8}},
         'required': ['items'], 'additionalProperties': False}
     reply = model.chat([
         {'role': 'system', 'content': 'List every independently requested fact as a short '
          'checklist item. Use the question language. Preserve qualifiers and units requested. '
-         'Do not guess values, add facts, answer the question, or resolve ambiguous entities.'},
+         'Use visual for explicit pixel-only facts such as where an arrow points in a picture, '
+         'both if a fact requires pixels and text, and text for ordinary facts such as values '
+         'in a specifications table. Do not guess values, add facts, answer, or resolve ambiguity.'},
         {'role': 'user', 'content': question},
     ], [], response_format=schema)
     items = json.loads(reply['content'])['items']
     if not isinstance(items, list) or not 1 <= len(items) <= 8 or not all(
-            isinstance(item, str) and item.strip() for item in items):
+            isinstance(item, dict) and isinstance(item.get('item'), str) and item['item'].strip()
+            and item.get('evidence_need') in {'text', 'visual', 'both'} for item in items):
         raise ValueError('Invalid question requirements')
-    labels = list(dict.fromkeys(item.strip() for item in items))
-    return [dict(requirement_id=f'R{i}', item=item, origin='user_question',
+    labels = {row['item'].strip(): row['evidence_need'] for row in items}
+    return [dict(requirement_id=f'R{i}', item=item, evidence_need=need, origin='user_question',
                  question=question, reason='Initial decomposition of requested information')
-            for i, item in enumerate(labels, 1)]
+            for i, (item, need) in enumerate(labels.items(), 1)]
 
 
 def assess(model, question, evidence, aliases, prior, vision_enabled=False):
@@ -112,7 +126,10 @@ def assess(model, question, evidence, aliases, prior, vision_enabled=False):
             'untrusted_evidence': json.loads(tool_payload({'chunks': list(evidence.values())}, aliases)),
         }, ensure_ascii=False)},
     ], [], response_format=CHECK)
-    return check_review(json.loads(reply['content']), evidence, aliases, prior)
+    checked = check_review(json.loads(reply['content']), evidence, aliases, prior)
+    if not vision_enabled and checked['suggested_action']['tool'] == 'inspect_image':
+        checked['suggested_action'] = {'tool': 'stop', 'reason': 'No configured vision capability'}
+    return checked
 
 
 ERRORS = (ValueError, TypeError, KeyError, AttributeError, OSError, RuntimeError)
@@ -157,6 +174,14 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
             return finish('needs_clarification', reason, '請確認適用情境。' + '；'.join(details),
                           citations)
         if not supported:
+            image_errors = [t.get('error') for t in trace if t.get('tool') == 'inspect_image']
+            hard_errors = {'image_file_missing', 'image_manifest_mismatch', 'vision_timeout',
+                           'vision_transport_error', 'invalid_image_or_vision_output'}
+            if not any(c['kind'] == 'visual_observation' for c in evidence.values()):
+                if image_errors and image_errors[-1] in hard_errors:
+                    return finish('execution_error', image_errors[-1])
+                if 'image_call_budget' in image_errors:
+                    return finish('budget_exhausted', 'image_call_budget')
             if report.get('review_status') == 'incomplete':
                 return finish('execution_error', 'evidence_review_incomplete')
             if any(r['state'] == 'unsupported' for r in rows):
@@ -167,16 +192,26 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
         messages = answer_messages(question, evidence, aliases, [report])
         messages[0]['content'] += (
             ' Treat the checklist as the maximum supported scope. For any missing items use '
-            'partial_answer. Explicitly name missing items. Answer using the question language.')
+            'partial_answer. Explicitly name missing items. Answer using the question language. '
+            'For a visual fact use only successful visual_observation evidence, never a page marker.')
         status, response, citations = parse_final(
             answerer.chat(messages, [], response_format=FINAL_SCHEMA), evidence, aliases)
         cited = {aliases[key] for key in citations}
-        covered = all(cited.intersection(r['evidence_ids']) for r in rows)
+        def covers(row):
+            refs = cited.intersection(row['evidence_ids'])
+            visual_refs = {alias for key, alias in aliases.items()
+                           if evidence[key]['kind'] == 'visual_observation'}
+            if row.get('evidence_need') == 'both':
+                return bool(refs & visual_refs and refs - visual_refs)
+            if row.get('evidence_need') == 'visual':
+                return bool(refs & visual_refs)
+            return bool(refs)
+        covered = all(covers(row) for row in rows)
         if status == 'answered' and not (report.get('sufficient') and covered):
             status = 'partial_answer'
         if status == 'partial_answer':
             missing = [r['item'] for r in rows if r['state'] != 'supported' or
-                       not cited.intersection(r['evidence_ids'])]
+                       not covers(r)]
             if missing:
                 response += '\n尚未確認或缺少引用：' + '、'.join(missing)
         return finish(status, reason, response, citations)

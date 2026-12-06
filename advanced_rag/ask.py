@@ -10,6 +10,8 @@ from .core import parse_markdown, embed_cached
 from .evidence import EvidenceChecker
 from .reliability import run_reliable
 from .local_models import LocalReranker, OllamaEmbedding, ollama_json
+from .page_assets import PageAssets
+from .vision import ImageInspector, PageTools
 
 
 def runtime_arguments(parser):
@@ -19,6 +21,14 @@ def runtime_arguments(parser):
     host = os.environ.get('OLLAMA_HOST', 'http://localhost:11434')
     parser.add_argument('--endpoint', default=host if '://' in host else 'http://' + host)
     parser.add_argument('--timeout', type=float, default=90)
+    parser.add_argument('--overall-timeout', type=float, default=90)
+    parser.add_argument('--page-manifest', type=Path)
+    parser.add_argument('--vision-model')
+    parser.add_argument('--vision-timeout', type=float, default=30)
+    parser.add_argument('--vision-context-tokens', type=int, default=4096)
+    parser.add_argument('--max-inspections', type=int, default=2)
+    parser.add_argument('--max-image-bytes', type=int, default=4000000)
+    parser.add_argument('--max-image-pixels', type=int, default=2000000)
     parser.add_argument('--chat-context-tokens', type=int, default=8192)
     parser.add_argument('--max-steps', type=int, default=6)
     parser.add_argument('--max-tool-calls', type=int, default=8)
@@ -46,11 +56,20 @@ class Runtime:
         started = time.perf_counter()
         self.args = a = args
         if min(a.timeout, a.chat_context_tokens, a.embedding_tokens, a.max_steps,
-               a.max_tool_calls, a.context_chars, a.total_context_chars) <= 0:
+               a.max_tool_calls, a.context_chars, a.total_context_chars, a.overall_timeout,
+               a.vision_timeout, a.vision_context_tokens, a.max_inspections, a.max_image_bytes, a.max_image_pixels) <= 0:
             raise ValueError('Timeout and budgets must be positive')
         paths = list(dict.fromkeys(str(Path(path)) for path in paths))
         if not paths or any(Path(path).suffix.lower() not in {'.md', '.txt'} for path in paths):
             raise ValueError('Supply Markdown or plain text documents')
+        self.assets = PageAssets(a.page_manifest) if a.page_manifest else None
+        if self.assets and self.assets.markdown not in {Path(path).resolve() for path in paths}:
+            raise ValueError('Manifest markdown must be included in the text corpus')
+        self.vision_digest = None
+        if a.vision_model:
+            if self.assets is None:
+                raise ValueError('--vision-model requires --page-manifest')
+            self.vision_digest = ImageInspector.validate_model(a.endpoint, a.vision_model, a.timeout)
         models = ollama_json(a.endpoint, '/api/tags', a.timeout)
         versions = {row['name']: row['digest'] for row in models['models']}
         self.checker_model = None if a.no_checker else a.checker_model or a.chat_model
@@ -100,13 +119,31 @@ class Runtime:
         a = self.args
         return OllamaChat(name, a.endpoint, a.timeout, a.chat_context_tokens)
 
-    def run(self, question, mode, initial_k=None):
+    def run(self, question, mode, initial_k=None, use_vision=None):
         a = self.args
         initial_k = a.agent_initial_k if initial_k is None else initial_k
         model = self.chat(a.chat_model)
-        checker_chat = self.chat(self.checker_model) if self.checker_model and mode in {'agent', 'agent_m11'} else None
-        answerer = None
-        if mode == 'agent_m11':
+        checker_chat = self.chat(self.checker_model) if self.checker_model and mode in {'agent', 'agent_m11', 'agent_m2'} else None
+        answerer, inspector, page_tools = None, None, None
+        if mode == 'agent_m2':
+            if checker_chat is None:
+                raise ValueError('M2 requires its evidence checker')
+            use_vision = bool(a.vision_model) if use_vision is None else use_vision
+            if use_vision and not self.vision_digest:
+                raise ValueError('No validated vision model')
+            deadline = time.perf_counter() + a.overall_timeout
+            answerer = self.chat(a.chat_model)
+            for role in (model, checker_chat, answerer):
+                role.deadline = deadline
+            if use_vision:
+                inspector = ImageInspector(self.assets, a.endpoint, a.vision_model,
+                                           a.vision_timeout, a.max_image_bytes,
+                                           a.max_image_pixels, deadline, a.vision_context_tokens)
+            page_tools = PageTools(self.tools, self.assets, inspector, a.max_inspections, deadline)
+            result = run_reliable(question, page_tools, model, checker_chat, answerer,
+                                  a.max_steps, a.max_tool_calls, a.total_context_chars,
+                                  initial_k, deadline=deadline, vision_enabled=bool(inspector))
+        elif mode == 'agent_m11':
             if checker_chat is None:
                 raise ValueError('M1.1 requires its evidence checker')
             answerer = self.chat(a.chat_model)
@@ -128,11 +165,22 @@ class Runtime:
             'baseline_k': a.baseline_k if mode == 'baseline' else None,
             'agent_initial_k': initial_k if mode != 'baseline' else None,
         }
+        if page_tools is not None:
+            result['configuration'].update(
+                overall_timeout_seconds=a.overall_timeout, vision_enabled=bool(inspector),
+                vision_model=a.vision_model if inspector else None,
+                vision_digest=self.vision_digest if inspector else None,
+                source_sha256=self.assets.source_sha256 if self.assets else None,
+                vision_timeout_seconds=a.vision_timeout, vision_context_tokens=a.vision_context_tokens,
+                max_inspections=a.max_inspections,
+                max_image_bytes=a.max_image_bytes, max_image_pixels=a.max_image_pixels)
+            result['stats']['image_tool_calls'] = page_tools.inspection_calls
         result['embedding_stats'] = self.embedding_stats
         result['setup_seconds'] = self.setup_seconds
         result['inference'] = {'agent_or_answer': model.metrics,
                                'checker': checker_chat.metrics if checker_chat else [],
-                               'answer': answerer.metrics if answerer else []}
+                               'answer': answerer.metrics if answerer else [],
+                               'vision': inspector.metrics if inspector else []}
         return result
 
 
@@ -141,7 +189,7 @@ def main():
     parser.add_argument('input')
     parser.add_argument('question')
     parser.add_argument('--document', action='append', default=[], help='Additional corpus files')
-    parser.add_argument('--mode', choices=['agent', 'baseline', 'agent_m11'], default='agent')
+    parser.add_argument('--mode', choices=['agent', 'baseline', 'agent_m11', 'agent_m2'], default='agent')
     parser.add_argument('--output', help='New JSON file')
     runtime_arguments(parser)
     args = parser.parse_args()
