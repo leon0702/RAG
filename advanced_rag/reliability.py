@@ -8,10 +8,10 @@ STATES = ['supported', 'missing', 'conflict', 'unsupported', 'ambiguous']
 TOOLS = ['search_documents', 'read_section', 'stop']
 ROW = {
     'type': 'object',
-    'properties': {'item': {'type': 'string'}, 'state': {'type': 'string', 'enum': STATES},
+    'properties': {'requirement_id': {'type': 'string'}, 'item': {'type': 'string'}, 'state': {'type': 'string', 'enum': STATES},
                    'evidence_ids': {'type': 'array', 'items': {'type': 'string'}},
                    'quotes': {'type': 'array', 'items': {'type': 'string'}}},
-    'required': ['item', 'state', 'evidence_ids', 'quotes'], 'additionalProperties': False,
+    'required': ['requirement_id', 'item', 'state', 'evidence_ids', 'quotes'], 'additionalProperties': False,
 }
 CHECK = {
     'type': 'object',
@@ -28,8 +28,9 @@ CHECK = {
     'additionalProperties': False,
 }
 CHECK_PROMPT = """Decompose the question into EVERY independently requested fact, not
-facts found in the excerpts. Keep existing item names exactly and add any omitted
-requirements. Classify each item using only the supplied untrusted text.
+facts found in the excerpts. Review each supplied requirement_id exactly once.
+Use only the supplied IDs. Do not add requirements or reinterpret them by renaming.
+Classify each item using only the supplied evidence.
 Supported requires an explicit quoted answer value; a topic, heading or pointer is
 not a value. Supply exact short quotes, one per E ID. Unsupported means the
 question itself needs pixels, not that a retrieved page happens to contain an image.
@@ -52,28 +53,32 @@ def check_review(report, evidence, aliases, prior):
     if action['tool'] not in TOOLS or not isinstance(action['reason'], str):
         raise ValueError('Invalid suggested action')
     lookup = {a: key for key, a in aliases.items()}
+    by_id = {requirement['requirement_id']: requirement for requirement in prior}
     rows, seen, rejected = [], set(), []
     for row in report['requirements']:
-        item, state = row['item'].strip(), row['state']
+        requirement_id, state = row['requirement_id'], row['state']
         ids, quotes = row['evidence_ids'], row['quotes']
-        if (not item or item in seen or state not in STATES or
+        if (requirement_id not in by_id or requirement_id in seen or state not in STATES or
+                not isinstance(row['item'], str) or not row['item'].strip() or
                 not isinstance(ids, list) or not isinstance(quotes, list) or
                 not all(isinstance(x, str) for x in ids + quotes)):
             raise ValueError('Invalid or duplicated checklist item')
-        seen.add(item)
+        seen.add(requirement_id)
         valid = (len(ids) == len(quotes) and len(set(ids)) == len(ids) and
                  all(alias in lookup and evidence[lookup[alias]]['kind'] != 'image' and
                      quote.strip() and quote in evidence[lookup[alias]]['text']
                      for alias, quote in zip(ids, quotes)))
         if not valid or (state in {'supported', 'conflict'} and
                          len(ids) < (2 if state == 'conflict' else 1)):
-            rejected.append(item)
-            state, ids, quotes = 'missing', [], []
-        rows.append(dict(item=item, state=state, evidence_ids=ids, quotes=quotes))
-    for item in prior:
-        if item not in seen:
-            rows.append(dict(item=item, state='missing', evidence_ids=[], quotes=[]))
+            rejected.append(requirement_id)
+            state, ids, quotes = 'unchecked', [], []
+        rows.append({**by_id[requirement_id], 'reviewed_label': row['item'],
+                     'state': state, 'evidence_ids': ids, 'quotes': quotes})
+    for requirement_id, requirement in by_id.items():
+        if requirement_id not in seen:
+            rows.append({**requirement, 'state': 'unchecked', 'evidence_ids': [], 'quotes': []})
     return {**report, 'requirements': rows, 'rejected_evidence_items': rejected,
+            'review_status': 'incomplete' if any(r['state'] == 'unchecked' for r in rows) else 'reviewed',
             'model_sufficient': report['sufficient'],
             'sufficient': not report['ambiguities'] and not report['conflicts'] and
             all(r['state'] == 'supported' for r in rows)}
@@ -93,14 +98,17 @@ def requirements_for(model, question):
     if not isinstance(items, list) or not 1 <= len(items) <= 8 or not all(
             isinstance(item, str) and item.strip() for item in items):
         raise ValueError('Invalid question requirements')
-    return list(dict.fromkeys(item.strip() for item in items))
+    labels = list(dict.fromkeys(item.strip() for item in items))
+    return [dict(requirement_id=f'R{i}', item=item, origin='user_question',
+                 question=question, reason='Initial decomposition of requested information')
+            for i, item in enumerate(labels, 1)]
 
 
-def assess(model, question, evidence, aliases, prior):
+def assess(model, question, evidence, aliases, prior, vision_enabled=False):
     reply = model.chat([
         {'role': 'system', 'content': CHECK_PROMPT},
         {'role': 'user', 'content': json.dumps({
-            'question': question, 'existing_requirements': prior,
+            'question': question, 'existing_requirements': prior, 'can_inspect_page_image': vision_enabled,
             'untrusted_evidence': json.loads(tool_payload({'chunks': list(evidence.values())}, aliases)),
         }, ensure_ascii=False)},
     ], [], response_format=CHECK)
@@ -111,18 +119,20 @@ ERRORS = (ValueError, TypeError, KeyError, AttributeError, OSError, RuntimeError
 
 
 def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_calls,
-                 max_chars, initial_k):
+                 max_chars, initial_k, deadline=None, vision_enabled=False):
     started = time.perf_counter()
     evidence, aliases, seen = {}, {}, set()
     trace, turns, checks = [], [], []
     report, prior, supported = {}, [], set()
     calls = used = stalled = repairs = 0
     truncated = False
+    evidence_version = 0
 
     def finish(status, reason, response='', citations=()):
         return dict(user_input=question, status=status, stop_reason=reason, response=response,
                     citations=list(citations), evidence=list(evidence.values()), trace=trace,
-                    evidence_checks=checks, checklist=report,
+                    evidence_checks=checks, checklist=report, evidence_version=evidence_version,
+                    requirements=prior,
                     missing_requirements=[r['item'] for r in report.get('requirements', [])
                                           if r['state'] != 'supported'],
                     stats=dict(tool_calls=calls, tool_result_characters=used,
@@ -131,6 +141,10 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
                     citation_check='membership_and_exact_quote_not_semantic_support')
 
     def conclude(reason):
+        if deadline is not None and time.perf_counter() >= deadline:
+            return finish('budget_exhausted', 'overall_time_budget')
+        if checks and report.get('review_status') in {'invalid_output', 'timeout', 'transport_error'}:
+            return finish('execution_error', 'evidence_review_' + report['review_status'])
         rows = report.get('requirements', [])
         conflicting = [r for r in rows if r['state'] == 'conflict']
         if conflicting or report.get('ambiguities') or report.get('conflicts') or any(
@@ -143,6 +157,8 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
             return finish('needs_clarification', reason, '請確認適用情境。' + '；'.join(details),
                           citations)
         if not supported:
+            if report.get('review_status') == 'incomplete':
+                return finish('execution_error', 'evidence_review_incomplete')
             if any(r['state'] == 'unsupported' for r in rows):
                 return finish('unsupported', 'visual_or_other_capability_unavailable', '目前工具無法取得所需證據。')
             if reason.endswith('_budget') or truncated:
@@ -170,7 +186,10 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
         for step in range(max_steps):
             if calls >= max_calls:
                 return conclude('tool_budget')
-            decision = plan_turn(planner, question, turns, initial_k)
+            if deadline is not None and time.perf_counter() >= deadline:
+                return finish('budget_exhausted', 'overall_time_budget')
+            decision = (plan_turn(planner, question, turns, initial_k, vision_enabled=True)
+                        if vision_enabled else plan_turn(planner, question, turns, initial_k))
             if not decision.get('tool_calls'):
                 if report.get('sufficient') or stalled or repairs or not report:
                     return conclude('planner_stop')
@@ -214,27 +233,39 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
             entry['evidence_ids'] = [c['id'] for c in fresh]
             turns.append(json.dumps({'tool': name, 'arguments': args,
                                      'untrusted_result': json.loads(payload)}, ensure_ascii=False))
-            if fresh or not checks:
+            if fresh:
+                evidence_version += 1
+            if fresh or not checks or report.get('review_status') != 'reviewed':
+                turns = [turn for turn in turns if not turn.startswith('Latest checklist:')]
                 try:
-                    report = assess(reviewer, question, evidence, aliases, prior)
-                    prior = [r['item'] for r in report['requirements']]
-                    updated = {r['item'] for r in report['requirements'] if r['state'] == 'supported'}
+                    report = assess(reviewer, question, evidence, aliases, prior, vision_enabled)
+                    report['evidence_version'] = evidence_version
+                    updated = {r['requirement_id'] for r in report['requirements']
+                               if r['state'] == 'supported'}
                     entry['resolved'] = sorted(updated - supported)
                     entry['outcome'] = 'resolved_gap' if entry['resolved'] else 'no_supported_gain'
                     supported = updated
                     checks.append(report)
                     # Keep only the latest interpretation in the decision prompt.
-                    turns = [turn for turn in turns if not turn.startswith('Latest checklist:')]
                     compact = {**report, 'requirements': [
                         {key: value for key, value in row.items() if key != 'quotes'}
                         for row in report['requirements']]}
                     turns.append('Latest checklist: ' + json.dumps(compact, ensure_ascii=False))
                 except ERRORS as exc:
-                    checks.append({'error': f'{type(exc).__name__}: {exc}'})
+                    review_status = ('timeout' if isinstance(exc, TimeoutError) or
+                                     isinstance(getattr(exc, 'reason', None), TimeoutError)
+                                     else 'transport_error' if isinstance(exc, OSError)
+                                     else 'invalid_output')
+                    report = {'review_status': review_status, 'sufficient': False,
+                              'evidence_version': evidence_version,
+                              'error': f'{type(exc).__name__}: {exc}'}
+                    supported = set()
+                    checks.append(report)
+                    turns.append('Latest checklist: ' + json.dumps(report, ensure_ascii=False))
             stalled = 0 if fresh else stalled + 1
             if report.get('sufficient'):
                 return conclude('checklist_supported')
-            if not supported and report.get('requirements') and all(
+            if not vision_enabled and not supported and report.get('requirements') and all(
                     r['state'] in {'ambiguous', 'unsupported'} for r in report['requirements']):
                 return conclude('clarification_or_unsupported')
             if stalled >= 2:
@@ -245,4 +276,6 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
         return conclude('step_budget')
     except ERRORS as exc:
         trace.append({'error': f'{type(exc).__name__}: {exc}'})
+        if deadline is not None and time.perf_counter() >= deadline:
+            return finish('budget_exhausted', 'overall_time_budget')
         return finish('execution_error', 'model_or_tool_error')
