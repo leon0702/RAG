@@ -1,4 +1,9 @@
-# Document-aware RAG extension (Python 3.10+)
+# M1 Document-aware Agentic RAG
+
+Use the [M1 guide and interview walkthrough](M1-GUIDE.zh-TW.md) for the current
+CLI, architecture, evaluation workflow, and model configuration. See the
+[M1 verification record](M1-VERIFICATION.zh-TW.md) for measured results.
+The core runs on Python 3.9+. Optional dependency support depends on the selected releases.
 
 This is a separate, optional implementation. The original `RAG.ipynb`,
 `document_intelligence_process.ipynb`, `README.md` and `requirement.txt` are untouched.
@@ -149,7 +154,10 @@ Adding all techniques at once would prevent meaningful attribution of gains.
 - [ColPali paper](https://arxiv.org/abs/2407.01449)
 - [Microsoft GraphRAG query types](https://microsoft.github.io/graphrag/query/overview/)
 
-## Update: optional Agentic RAG and evaluation
+## Pre-M1 development notes
+
+The CLI details below describe the initial implementation from PR #1.
+The M1 guide above documents the current defaults and commands.
 
 See [整合架構與實作狀態（繁體中文）](ARCHITECTURE.zh-TW.md) for the complete design,
 including GraphRAG/multimodal contracts, deferred capabilities and honest status.

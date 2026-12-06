@@ -50,10 +50,10 @@ class Tests(unittest.TestCase):
         self.assertFalse(any(c['source'] == str(other) for c in result['chunks']))
 
     def test_budget_and_atomic_table(self):
-        chunks = parse_markdown(self.path, max_tokens=110)
+        chunks = parse_markdown(self.path, max_tokens=110 + len(str(self.path)))
         for c in chunks:
             if c.kind == 'text':
-                self.assertLessEqual(len(c.index_text), 110)
+                self.assertLessEqual(len(c.index_text), 110 + len(str(self.path)))
         table = next(c for c in self.chunks if c.kind == 'table')
         result = expand_context([table], self.chunks, max_chars=1)
         self.assertEqual(result['chunks'], [])
@@ -105,9 +105,9 @@ class Tests(unittest.TestCase):
     def test_long_paragraph_preserves_all_text(self):
         text = 'pump cooling water ' * 100
         self.path.write_text('# Pump\n\n' + text, encoding='utf-8')
-        chunks = parse_markdown(self.path, max_tokens=120)
+        chunks = parse_markdown(self.path, max_tokens=120 + len(str(self.path)))
         self.assertEqual(''.join(c.text for c in chunks), text)
-        self.assertTrue(all(len(c.index_text) <= 120 for c in chunks))
+        self.assertTrue(all(len(c.index_text) <= 120 + len(str(self.path)) for c in chunks))
 
     def test_missing_headings_do_not_expand_entire_file(self):
         self.path.write_text('first paragraph\n\nsecond paragraph', encoding='utf-8')
