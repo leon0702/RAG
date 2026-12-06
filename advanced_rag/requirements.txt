@@ -1,0 +1,4 @@
+# Optional integrations only; core CLI and tests use Python >=3.10 stdlib.
+# Install in a separate environment from the legacy requirement.txt.
+sentence-transformers>=5.0,<6
+PyMuPDF>=1.24,<2
