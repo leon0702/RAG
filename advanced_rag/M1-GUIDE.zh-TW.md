@@ -67,6 +67,16 @@ flowchart TD
 
 `advanced_rag.evaluation` 將單題 answered 執行結果和人工參考匯出為 JSONL。拒答、部分回答和中斷在 compare 報告中評估。Ragas adapter 是選用離線流程，可以加 `--ollama-endpoint` 使用指定 Ollama 的 OpenAI 相容介面。建議使用獨立虛擬環境和固定版本，先用一筆人工已核對的 JSONL 確認每項 metric 都成功，再擴大評估。Ragas 0.4 的 collections API 與 Ollama 設定方式見[官方 0.4 快速入門](https://docs.ragas.io/en/v0.4.0/getstarted/quickstart/)。
 
+以下是已測試的 Windows judge 套件版本。依據驗證結果，`qwen3:4b` 只有部分 Ragas 指標完成，請使用人工比較作為這次交付的評估結果。
+
+```powershell
+python -m venv advanced_rag/.runtime/ragas-env
+$judge = 'advanced_rag/.runtime/ragas-env/Scripts/python.exe'
+& $judge -m pip install --only-binary=greenlet 'ragas==0.4.4' 'openai==2.48.0'
+$env:RAGAS_DO_NOT_TRACK = 'true'
+& $judge -m advanced_rag.ragas_eval advanced_rag/.runtime/m1-ragas-input.jsonl --judge-model qwen3:4b --ollama-endpoint --output advanced_rag/.runtime/ragas-report.json
+```
+
 ## 面試題與動手修改
 
 | 面試題 | 回答重點與修改練習 |

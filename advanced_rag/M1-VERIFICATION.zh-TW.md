@@ -35,3 +35,14 @@ Ollama 0.40.19，回答／規劃與獨立證據檢查皆使用 `qwen3:4b`（`359
 ## 選用整合
 
 本次核心驗收以真實 Ollama、人工核對及 JSONL 匯出為依據。CrossEncoder 只有模擬路由覆蓋，未載入 reranker 權重。各輸出檔的執行記錄留在被 Git 忽略的 `advanced_rag/.runtime/`。
+
+Ragas 0.4.4 搭配 OpenAI Python 2.48.0，透過 Ollama 0.40.19 的 `/v1` 介面，以 `qwen3:4b` 對 Nike 10-K 測試題執行一次離線 judge。原始套件安裝因 `greenlet` 需編譯而失敗，指定 `--only-binary=greenlet` 後在獨立環境成功安裝。
+
+| Ragas 指標 | 單筆連線測試 |
+| --- | --- |
+| Context Recall | 成功回傳 1.0 |
+| Context Precision | `IncompleteOutputException`，值為空 |
+| Faithfulness | `IncompleteOutputException`，值為空 |
+| Factual Correctness | `IncompleteOutputException`，值為空 |
+
+已驗證可連到 Ollama 並執行部分指標。保留 JSONL 與錯誤結果，交付比較採人工核對。單筆分數僅作相容性測試。
