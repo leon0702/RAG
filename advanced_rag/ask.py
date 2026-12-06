@@ -88,6 +88,7 @@ class Runtime:
             'reranker': str(a.reranker_path) if reranker else None,
             'reranker_tokens': a.reranker_tokens if reranker else None,
             'temperature': 0, 'think': False, 'max_output_tokens': 1024,
+            'agent_action_format': 'schema_constrained_json',
             'chat_context_tokens': a.chat_context_tokens, 'request_timeout_seconds': a.timeout,
             'context_chars': a.context_chars, 'total_context_chars': a.total_context_chars,
         }

@@ -9,7 +9,8 @@ class SentenceTransformerBackend:
             raise ValueError('Pin an immutable model commit revision for reproducibility')
         from sentence_transformers import SentenceTransformer
         import sentence_transformers
-        self.model = SentenceTransformer(model_name, revision=revision, device=device)
+        self.model = SentenceTransformer(model_name, revision=revision, device=device,
+                                         local_files_only=True)
         self.max_tokens = self.model.max_seq_length
         self.batch_size = batch_size
         self.document_prompt, self.query_prompt = document_prompt, query_prompt
