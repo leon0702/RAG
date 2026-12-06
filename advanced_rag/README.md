@@ -17,7 +17,7 @@ python -m advanced_rag search advanced_rag/examples/manual.md AX-17 --raw-chunks
 
 Without `--model`, retrieval is **lexical only** and the chunk budget is measured
 in characters, not model tokens. The fixture diagram is intentionally absent:
-its caption is not visual evidence. The tool emits chunks/context, not LLM answers.
+its caption is not visual evidence. The `search` command emits chunks/context; the optional `ask` command below generates answers.
 
 ## What is implemented
 
@@ -135,9 +135,10 @@ no new LangChain integration is claimed or tested here.
 
 ## Deliberately deferred
 
-GraphRAG, generated contextual summaries, query decomposition/agentic retrieval,
-visual retrieval (ColPali), VLM answering, automatic table partitioning, cloud
-embedding adapters, persistent ANN indexing and production LLM generation.
+GraphRAG, generated contextual summaries, visual retrieval (ColPali), VLM answering,
+automatic table partitioning, cloud embedding adapters, persistent ANN indexing
+and production deployment. A basic native text Agent is available below; it
+does not implement a dedicated query-decomposition planner.
 Adding all techniques at once would prevent meaningful attribution of gains.
 
 ## Primary references
@@ -147,3 +148,61 @@ Adding all techniques at once would prevent meaningful attribution of gains.
 - [Contextual Retrieval](https://www.anthropic.com/research/contextual-retrieval)
 - [ColPali paper](https://arxiv.org/abs/2407.01449)
 - [Microsoft GraphRAG query types](https://microsoft.github.io/graphrag/query/overview/)
+
+## Update: optional Agentic RAG and evaluation
+
+See [整合架構與實作狀態（繁體中文）](ARCHITECTURE.zh-TW.md) for the complete design,
+including GraphRAG/multimodal contracts, deferred capabilities and honest status.
+Text generation and the native tool-calling loop are implemented in `agent.py`.
+They are not integrated into the old notebook and real-model quality is unverified.
+
+With your existing Ollama server and a tool-capable model already available:
+
+```bash
+python -m advanced_rag.ask advanced_rag/examples/manual.md '此設備的壓力上限是多少？' --mode agent --output agent-run.json
+python -m advanced_rag.ask advanced_rag/examples/manual.md '此設備的壓力上限是多少？' --mode baseline --output baseline-run.json
+```
+
+Default retrieval is explicitly **lexical only**. To use cached hybrid retrieval,
+add `--embedding-model MODEL --revision COMMIT_SHA --device cuda`; explicit
+`--document-prompt` / `--query-prompt` are available for model-specific instructions.
+No new reranker runs in this CLI; the original notebook retains BGE reranking.
+The model can call `search_documents` and `read_section`; graph/visual tools are
+not advertised because they do not exist yet. Run files contain source evidence:
+keep them outside public git unless their contents are intended to be public.
+No credentials are written into source. `--output` requires a new filename.
+
+The model must emit final JSON (`status`, `answer`, `citations`). Malformed JSON,
+unread/unknown citations, image-only citations and exceeded budgets do not count
+as successful answers. Citation checking proves membership, not semantic support.
+`--max-steps`, `--max-tool-calls`, `--context-chars`, `--total-context-chars` and
+`--timeout` configure limits; character limits are not exact model token budgets.
+Prompt-injection resistance, model context overflow and semantic grounding need
+real adversarial/evaluation testing. The baseline has a single evidence-call
+budget; the agent can use multiple calls, so report additional context and cost.
+
+Export a successful real run with a human-reviewed reference (synthetic example):
+
+```bash
+python -m advanced_rag.evaluation agent-run.json --reference 'Maximum pressure is 8 bar.' --output reviewed-eval.jsonl
+```
+
+Optional external LLM judge, **only when explicitly invoked**:
+
+```bash
+python -m pip install -r advanced_rag/requirements-eval.txt
+# Configure OPENAI_API_KEY in the environment; never commit it.
+python -m advanced_rag.ragas_eval reviewed-eval.jsonl --judge-model YOUR_JUDGE_MODEL --allow-external-judge --output scores.json
+```
+
+This sends the evaluation data to the configured provider and may incur API
+costs; ChatGPT subscriptions do not configure API credentials. Adapter targets
+the Ragas 0.4 collections API: ContextPrecision, ContextRecall, Faithfulness,
+FactualCorrectness. Real Ragas installation/judge execution is not validated in
+this environment; API compatibility and scoring require local verification.
+Missing/failed results are not silently converted to zero or a passing score.
+Do not use the synthetic manual as a real-world performance claim.
+
+References:
+- [Ollama native tool calling](https://docs.ollama.com/capabilities/tool-calling)
+- [Ragas collections ContextPrecision](https://docs.ragas.io/en/stable/concepts/metrics/available_metrics/context_precision/)
