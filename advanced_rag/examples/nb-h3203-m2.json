@@ -1,0 +1,113 @@
+[
+  {
+    "id": "visual_plug",
+    "split": "dev",
+    "kind": "visual_unresolved",
+    "question": "只看 TC8 插頭圖的外輪廓，圖片中插腳朝畫面的哪個方向？",
+    "pages": [
+      50
+    ],
+    "reference": "插腳輪廓太小、暗，不評確定方向。應標記不清楚。"
+  },
+  {
+    "id": "visual_geometry",
+    "split": "dev",
+    "kind": "visual_unresolved",
+    "question": "TC8 照片中，門把手和發熱管在畫面上的斜角各約多少度？",
+    "pages": [
+      50
+    ],
+    "reference": "透視照片沒有角度標示或明確測量基準，不能可靠報度數。"
+  },
+  {
+    "id": "rotisserie_panel",
+    "split": "dev",
+    "kind": "visual",
+    "question": "TC10 旋轉烤叉安裝示意圖中，步驟 6 的照片在第二排由左數第幾格？",
+    "pages": [
+      52
+    ],
+    "reference": "第二格。這是照片分格位置，文字只有步驟編號。"
+  },
+  {
+    "id": "plug_arrows",
+    "split": "dev",
+    "kind": "visual",
+    "question": "TC12 使用方法中，插入及拔出插頭兩張圖的黑色箭頭，分別朝頁面左側還是右側？",
+    "pages": [
+      54
+    ],
+    "reference": "插入箭頭朝左（略向上），拔出箭頭朝右。"
+  },
+  {
+    "id": "capacity",
+    "split": "dev",
+    "kind": "text",
+    "question": "規格表標示的容積是多少？",
+    "pages": [
+      63
+    ],
+    "reference": "32 L。"
+  },
+  {
+    "id": "dial_layout",
+    "split": "holdout",
+    "kind": "visual",
+    "question": "TC12 的旋鈕圖中，步驟 4 的括線連到由上往下第幾顆旋鈕？",
+    "pages": [
+      54
+    ],
+    "reference": "第 1 和第 3 顆。只靠『設定溫度』的文字無法確認括線。"
+  },
+  {
+    "id": "fog_and_tray",
+    "split": "holdout",
+    "kind": "mixed",
+    "question": "根據 TC12 圖中步驟 6，烤盤伸出在圖片左側還是右側？依 TC19 文字，烘焗水分較多時玻璃內霧化是否正常？",
+    "pages": [
+      54,
+      61
+    ],
+    "reference": "圖示向左；TC19 的文字說霧化是正常現象。兩個主張分別需圖與文。"
+  },
+  {
+    "id": "wrapping_sequence",
+    "split": "holdout",
+    "kind": "visual",
+    "question": "TC19 油脂較多食物那一欄的小圖，未包覆與已包覆鋁箔紙的食物，分別在箭頭哪一側？",
+    "pages": [
+      61
+    ],
+    "reference": "未包覆在左、已包覆在右。"
+  },
+  {
+    "id": "timer",
+    "split": "holdout",
+    "kind": "text",
+    "question": "規格表的定時器最長標示幾分鐘，及哪個連續模式？",
+    "pages": [
+      63
+    ],
+    "reference": "120 分鐘，Stay On。"
+  },
+  {
+    "id": "hidden_back",
+    "split": "holdout",
+    "kind": "visual_unresolved",
+    "question": "TC8 這張照片能讀出烤箱背面標籤的完整序號嗎？",
+    "pages": [
+      50
+    ],
+    "reference": "圖片正面視角，背面標籤未顯示。"
+  },
+  {
+    "id": "unclear_pointer",
+    "split": "holdout",
+    "kind": "ambiguous",
+    "question": "TC12 那支箭頭朝哪邊？",
+    "pages": [
+      54
+    ],
+    "reference": "插入和拔出的小圖有兩支反向箭頭，先確定問哪一支，或具體列出兩支。"
+  }
+]

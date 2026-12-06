@@ -1,7 +1,17 @@
 """Local Ollama embedding and optional explicit cross-encoder scoring."""
 import json
 import math
+import time
 from urllib.request import Request, urlopen
+
+
+def remaining_timeout(limit, deadline=None):
+    if deadline is None:
+        return limit
+    remaining = deadline - time.perf_counter()
+    if remaining <= 0:
+        raise TimeoutError('Overall task budget exhausted')
+    return min(remaining, limit)
 
 
 def ollama_json(endpoint, path, timeout, body=None):
@@ -17,6 +27,7 @@ class OllamaEmbedding:
                  document_prompt='', query_prompt=None, max_tokens=2048):
         self.endpoint, self.timeout, self.model = endpoint, timeout, model
         self.max_tokens = max_tokens
+        self.deadline = None
         self.document_prompt = document_prompt
         self.query_prompt = query_prompt if query_prompt is not None else (
             'Instruct: Given a question, retrieve passages that answer it\nQuery: '
@@ -42,7 +53,7 @@ class OllamaEmbedding:
         return self._embed([self.query_prompt + text])[0]
 
     def _embed(self, texts):
-        vectors = ollama_json(self.endpoint, '/api/embed', self.timeout, {
+        vectors = ollama_json(self.endpoint, '/api/embed', remaining_timeout(self.timeout, self.deadline), {
             'model': self.model, 'input': texts, 'truncate': False,
             'options': {'num_ctx': self.max_tokens},
         })['embeddings']

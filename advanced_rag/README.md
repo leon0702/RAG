@@ -1,5 +1,8 @@
 # Document-aware Agentic RAG
 
+[M2 multimodal mode](M2-GUIDE.zh-TW.md) adds controlled Ollama page inspection and a
+serial text-versus-vision evaluation protocol.
+
 [M1.1 evidence reliability](M11-GUIDE.zh-TW.md) adds a separate adaptive mode and a
 three-way evaluation on the Panasonic NB-H3203 Traditional Chinese manual.
 
