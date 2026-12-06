@@ -1,7 +1,8 @@
 # M1 Document-aware Agentic RAG
 
 Use the [M1 guide and interview walkthrough](M1-GUIDE.zh-TW.md) for the current
-CLI, architecture, evaluation workflow, and model configuration.
+CLI, architecture, evaluation workflow, and model configuration. See the
+[M1 verification record](M1-VERIFICATION.zh-TW.md) for measured results.
 The core runs on Python 3.9+. Optional dependency support depends on the selected releases.
 
 This is a separate, optional implementation. The original `RAG.ipynb`,
