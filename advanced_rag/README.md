@@ -1,4 +1,7 @@
-# M1 Document-aware Agentic RAG
+# Document-aware Agentic RAG
+
+[M1.1 evidence reliability](M11-GUIDE.zh-TW.md) adds a separate adaptive mode and a
+three-way evaluation on the Panasonic NB-H3203 Traditional Chinese manual.
 
 Use the [M1 guide and interview walkthrough](M1-GUIDE.zh-TW.md) for the current
 CLI, architecture, evaluation workflow, and model configuration. See the
