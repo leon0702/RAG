@@ -8,6 +8,7 @@ from pathlib import Path
 from .agent import DocumentTools, OllamaChat, run_agent, run_baseline
 from .core import parse_markdown, embed_cached
 from .evidence import EvidenceChecker
+from .reliability import run_reliable
 from .local_models import LocalReranker, OllamaEmbedding, ollama_json
 
 
@@ -103,8 +104,15 @@ class Runtime:
         a = self.args
         initial_k = a.agent_initial_k if initial_k is None else initial_k
         model = self.chat(a.chat_model)
-        checker_chat = self.chat(self.checker_model) if self.checker_model and mode == 'agent' else None
-        if mode == 'agent':
+        checker_chat = self.chat(self.checker_model) if self.checker_model and mode in {'agent', 'agent_m11'} else None
+        answerer = None
+        if mode == 'agent_m11':
+            if checker_chat is None:
+                raise ValueError('M1.1 requires its evidence checker')
+            answerer = self.chat(a.chat_model)
+            result = run_reliable(question, self.tools, model, checker_chat, answerer,
+                                  a.max_steps, a.max_tool_calls, a.total_context_chars, initial_k)
+        elif mode == 'agent':
             result = run_agent(question, self.tools, model, a.max_steps, a.max_tool_calls,
                                a.total_context_chars,
                                checker=EvidenceChecker(checker_chat) if checker_chat else None,
@@ -115,15 +123,16 @@ class Runtime:
             raise ValueError(f'Unknown mode: {mode}')
         result['configuration'] = {
             **self.configuration, 'mode': mode, 'checker_enabled': bool(checker_chat),
-            'max_steps': a.max_steps if mode == 'agent' else 1,
-            'max_tool_calls': a.max_tool_calls if mode == 'agent' else 1,
+            'max_steps': a.max_steps if mode != 'baseline' else 1,
+            'max_tool_calls': a.max_tool_calls if mode != 'baseline' else 1,
             'baseline_k': a.baseline_k if mode == 'baseline' else None,
-            'agent_initial_k': initial_k if mode == 'agent' else None,
+            'agent_initial_k': initial_k if mode != 'baseline' else None,
         }
         result['embedding_stats'] = self.embedding_stats
         result['setup_seconds'] = self.setup_seconds
         result['inference'] = {'agent_or_answer': model.metrics,
-                               'checker': checker_chat.metrics if checker_chat else []}
+                               'checker': checker_chat.metrics if checker_chat else [],
+                               'answer': answerer.metrics if answerer else []}
         return result
 
 
@@ -132,7 +141,7 @@ def main():
     parser.add_argument('input')
     parser.add_argument('question')
     parser.add_argument('--document', action='append', default=[], help='Additional corpus files')
-    parser.add_argument('--mode', choices=['agent', 'baseline'], default='agent')
+    parser.add_argument('--mode', choices=['agent', 'baseline', 'agent_m11'], default='agent')
     parser.add_argument('--output', help='New JSON file')
     runtime_arguments(parser)
     args = parser.parse_args()

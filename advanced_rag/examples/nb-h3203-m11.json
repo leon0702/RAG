@@ -1,0 +1,328 @@
+[
+  {
+    "id": "model",
+    "split": "dev",
+    "question": "這本手冊封面的完整型號是什麼？",
+    "status": "answered",
+    "reference": "NB-H3203",
+    "gold": [
+      [
+        "封面",
+        "Model No. NB-H3203"
+      ]
+    ]
+  },
+  {
+    "id": "capacity",
+    "split": "dev",
+    "question": "規格表標示的容積是多少？",
+    "status": "answered",
+    "reference": "32 L",
+    "gold": [
+      [
+        "TC21",
+        "32 L"
+      ]
+    ]
+  },
+  {
+    "id": "pizza",
+    "split": "dev",
+    "question": "薄餅用何種加熱、溫度、預熱幾分鐘、烘焗幾分鐘、用何配件以及放第幾層？",
+    "status": "answered",
+    "reference": "上下管加熱、210 °C、預熱10分鐘、烘焗15分鐘、鋪鋁箔紙的搪瓷烤盤、第2層",
+    "gold": [
+      [
+        "TC13",
+        "預熱10"
+      ],
+      [
+        "TC13",
+        "鋁箔紙的搪瓷烤"
+      ]
+    ]
+  },
+  {
+    "id": "ferment",
+    "split": "dev",
+    "question": "發酵的固定溫度及公差為何？放麵團前預熱多久？",
+    "status": "answered",
+    "reference": "40 ±10 °C，預熱3分鐘",
+    "gold": [
+      [
+        "TC19",
+        "40 ±10"
+      ],
+      [
+        "TC19",
+        "預熱3"
+      ]
+    ]
+  },
+  {
+    "id": "timer",
+    "split": "dev",
+    "question": "規格表的定時器有多久及哪個連續模式？",
+    "status": "answered",
+    "reference": "120分鐘／Stay On",
+    "gold": [
+      [
+        "TC21",
+        "120 分鐘/ Stay On"
+      ]
+    ]
+  },
+  {
+    "id": "wash",
+    "split": "dev",
+    "question": "所有部件可以用洗碗機嗎？開始清潔前需做哪些事？",
+    "status": "answered",
+    "reference": "不可；關電、拔插頭、完全冷卻",
+    "gold": [
+      [
+        "TC20",
+        "洗碗機"
+      ],
+      [
+        "TC20",
+        "完全冷卻"
+      ]
+    ]
+  },
+  {
+    "id": "missing_wifi",
+    "split": "dev",
+    "question": "NB-H3203 的 Wi-Fi 配對 PIN 是多少？",
+    "status": "insufficient_evidence",
+    "reference": "手冊未提供",
+    "gold": []
+  },
+  {
+    "id": "visual_plug",
+    "split": "dev",
+    "question": "只看 TC8 插頭圖的外輪廓，圖片中插腳朝畫面的哪個方向？",
+    "status": "unsupported",
+    "reference": "需看 TC8 圖片，文字沒有這個方向",
+    "gold": []
+  },
+  {
+    "id": "ambig_timer",
+    "split": "dev",
+    "question": "這個要烘多少分鐘？",
+    "status": "needs_clarification",
+    "reference": "先問是什麼料理、何種功能或情境",
+    "gold": []
+  },
+  {
+    "id": "conditions",
+    "split": "dev",
+    "question": "食譜裡薄餅 210 °C 與焗全雞 230 °C 是否是同一烘焗設定的矛盾？各用哪種加熱？",
+    "status": "answered",
+    "reference": "不矛盾，薄餅使用上下管，焗全雞用上管",
+    "gold": [
+      [
+        "TC13",
+        "210 ºC"
+      ],
+      [
+        "TC13",
+        "230 ºC"
+      ]
+    ]
+  },
+  {
+    "id": "power",
+    "split": "dev",
+    "question": "規格表的整機功率與待機功率分別多少？",
+    "status": "answered",
+    "reference": "1500 W 和 0 W",
+    "gold": [
+      [
+        "TC21",
+        "1500 W"
+      ],
+      [
+        "TC21",
+        "待機功率為 0 W"
+      ]
+    ]
+  },
+  {
+    "id": "dims",
+    "split": "dev",
+    "question": "外觀與爐腔內部的寬深高各為何？",
+    "status": "answered",
+    "reference": "外觀 52.7×39.2×34.3 cm；內部 38.0×30.0×28.5 cm，寬深高順序",
+    "gold": [
+      [
+        "TC21",
+        "52.7 cm"
+      ],
+      [
+        "TC21",
+        "38.0 cm"
+      ]
+    ]
+  },
+  {
+    "id": "weight",
+    "split": "holdout",
+    "question": "規格表的淨重及電源線長度是多少？",
+    "status": "answered",
+    "reference": "約9.7 kg、1.0 m",
+    "gold": [
+      [
+        "TC21",
+        "9.7 kg"
+      ],
+      [
+        "TC21",
+        "1.0 m"
+      ]
+    ]
+  },
+  {
+    "id": "condition_value",
+    "split": "holdout",
+    "question": "爐心溫度的設定範圍、誤差及適用加熱設定為何？",
+    "status": "answered",
+    "reference": "70–230 °C，±30 °C，上下管同時加熱且同溫",
+    "gold": [
+      [
+        "TC21",
+        "誤差溫度"
+      ]
+    ]
+  },
+  {
+    "id": "whole",
+    "split": "holdout",
+    "question": "焗全雞要幾度、幾分鐘、用上下哪支管？防滴油的盤放第幾層？",
+    "status": "answered",
+    "reference": "230 °C、70分、上管、第三層",
+    "gold": [
+      [
+        "TC13",
+        "第三層"
+      ],
+      [
+        "TC13",
+        "230 ºC"
+      ]
+    ]
+  },
+  {
+    "id": "first",
+    "split": "holdout",
+    "question": "首次使用空燒的設定溫度與時間是什麼？是否放食物？",
+    "status": "answered",
+    "reference": "230 °C、10分鐘、不放食物",
+    "gold": [
+      [
+        "TC11",
+        "230 ºC"
+      ],
+      [
+        "TC11",
+        "請勿放入任何食物"
+      ]
+    ]
+  },
+  {
+    "id": "tray",
+    "split": "holdout",
+    "question": "搪瓷烤盤內部尺寸的寬深高各為何？",
+    "status": "answered",
+    "reference": "34.7、25.4、2.0 cm，依寬深高",
+    "gold": [
+      [
+        "TC21",
+        "34.7 cm"
+      ]
+    ]
+  },
+  {
+    "id": "voltage",
+    "split": "holdout",
+    "question": "規格表是否指定一個電源電壓供所有地區使用？它要求到哪裡確認？",
+    "status": "answered",
+    "reference": "未給通用電壓，參考產品背部標籤",
+    "gold": [
+      [
+        "TC21",
+        "本產品背部的標籤"
+      ]
+    ]
+  },
+  {
+    "id": "scrub",
+    "split": "holdout",
+    "question": "可以用金屬刷或酒精清潔嗎？",
+    "status": "answered",
+    "reference": "兩者皆不可",
+    "gold": [
+      [
+        "TC20",
+        "金屬刷"
+      ],
+      [
+        "TC20",
+        "酒精"
+      ]
+    ]
+  },
+  {
+    "id": "accessory",
+    "split": "holdout",
+    "question": "手冊的取物支架與取物夾分別用來拿甚麼？",
+    "status": "answered",
+    "reference": "支架拿旋轉烤叉；取物夾拿搪瓷烤盤與烤網",
+    "gold": [
+      [
+        "TC8",
+        "用來拿取旋轉"
+      ],
+      [
+        "TC8",
+        "取物夾 ●用來取出搪瓷"
+      ]
+    ]
+  },
+  {
+    "id": "noise",
+    "split": "holdout",
+    "question": "首次空燒發出聲響是不是正常現象？",
+    "status": "answered",
+    "reference": "正常",
+    "gold": [
+      [
+        "TC11",
+        "發出聲響"
+      ]
+    ]
+  },
+  {
+    "id": "missing_serial",
+    "split": "holdout",
+    "question": "這台使用者手上烤箱的完整機身序號是什麼？",
+    "status": "insufficient_evidence",
+    "reference": "手冊未提供單台機器序號",
+    "gold": []
+  },
+  {
+    "id": "visual_geometry",
+    "split": "holdout",
+    "question": "TC8 照片中，門把手和發熱管在畫面上的斜角各約多少度？",
+    "status": "unsupported",
+    "reference": "角度需要讀圖，文字沒有",
+    "gold": []
+  },
+  {
+    "id": "ambig_accessory",
+    "split": "holdout",
+    "question": "取物的那個配件要怎樣用？",
+    "status": "needs_clarification",
+    "reference": "需確認取物支架或取物夾及要取的物品",
+    "gold": []
+  }
+]
