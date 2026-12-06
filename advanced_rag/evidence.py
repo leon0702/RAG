@@ -8,7 +8,9 @@ sufficient (boolean), missing (list of strings), contradictions (list of strings
 needs_visual (boolean), next_step (string). Set needs_visual only when a necessary
 fact requires image pixels. Do not infer missing values. Section references alone do not
 support values contained elsewhere. Cite no external knowledge. Evaluate only missing
-information necessary to answer the specific question. If sufficient, next_step is 'answer'.
+information necessary to answer the specific question. Compare the available claims from
+different sections about the exact same entity. If two sources disagree and precedence is
+unknown, list both claims in contradictions. If sufficient, next_step is 'answer'.
 If an image is needed, note that the pixels are unavailable. Keep the output concise."""
 
 

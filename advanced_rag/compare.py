@@ -90,7 +90,7 @@ def main():
             # Alternate order to reduce warm-start bias. Record per-call load timings.
             modes = ('baseline', 'agent') if index % 2 == 0 else ('agent', 'baseline')
             for mode in modes:
-                run = runtime.run(case['question'], mode)
+                run = runtime.run(case['question'], mode, initial_k=case.get('agent_initial_k'))
                 rows.append(evaluate(run, case, gold, {}))
                 print(case['id'], mode, run['status'], run['stop_reason'], flush=True)
                 if run['status'] == 'execution_error':

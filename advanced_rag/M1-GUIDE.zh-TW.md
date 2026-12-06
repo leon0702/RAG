@@ -10,13 +10,13 @@ $python = 'advanced_rag/.venv/Scripts/python.exe'
 $env:PYTHONUTF8 = '1'
 New-Item -ItemType Directory -Force advanced_rag/.runtime | Out-Null
 & $python -m advanced_rag.ask advanced_rag/examples/manual.md 'What is the maximum pressure?' --mode baseline
-& $python -m advanced_rag.ask advanced_rag/examples/manual.md 'What is the maximum pressure? Follow the operating conditions reference.' --mode agent
+& $python -m advanced_rag.ask advanced_rag/examples/reference.md 'What are the model and maximum pressure of the pump that transfers cooling water?' --agent-initial-k 1
 & $python -m advanced_rag.compare --case reference --case missing --output advanced_rag/.runtime/sample.json
 & $python -m advanced_rag.ask advanced_rag/examples/manual.md 'Find AX-17 and follow its operating conditions reference.' --max-steps 1
 & $python -m unittest discover -s advanced_rag/tests
 ```
 
-用 `--document` 加入其他 Markdown 或 UTF-8 文字檔。原始 PDF 請先用既有 `python -m advanced_rag.pdf --help` 查詢轉換方式。文字版 PDF 需檢查章節、換頁和表格復原。使用原始掃描或看圖問題時，系統只能讀到圖說。單個表格維持原子性，過大的表格需先用重複標頭整理成數個表格。
+用 `--document` 加入其他 Markdown 或 UTF-8 文字檔。原始 PDF 請先用既有 `python -m advanced_rag.pdf --help` 查詢轉換方式。文字版 PDF 需檢查章節、換頁和表格復原。使用原始掃描或看圖問題時，系統只能讀到圖說。用原有 Nike 10-K 文字檔驗證時，需用 `--embedding-tokens 4096`，預設值會拒絕超過保守長度限制的表格。單個表格維持原子性，過大的表格需先用重複標頭整理成數個表格。
 
 - `--chat-model` 和 `--checker-model` 各自指定已安裝的 Ollama 模型。預設共用模型標籤，分開發出請求並記錄耗用量。
 - `--embedding-model`、`--embedding-tokens`、`--document-prompt` 和 `--query-prompt` 控制向量檢索。Qwen3 embedding 預設使用英文 retrieval instruction 加在 query 前，passage 無 instruction。改模型時按模型文件配置語言及模板。Ollama 禁止靜默截斷，解析階段以 UTF-8 bytes 做保守估算。
@@ -57,7 +57,7 @@ flowchart TD
 
 ## 離線評估
 
-`compare` 預設對同一題與同一份 corpus 執行兩種模式。用 `--cases` 換成同格式的人工標註 JSON。每筆 `gold` 是文件名與唯一摘錄的配對。每份必要證據要有獨立標註。無答案案例的 recall 為空值。Baseline 固定一次搜尋，加一次回答。Agent 預設最多六個推理步、八次工具呼叫，並可額外進行獨立證據檢查。因此這是不同計算配置的系統比較。每筆執行記錄包含實際耗用量。
+`compare` 預設對同一題與同一份 corpus 執行兩種模式。用 `--cases` 換成同格式的人工標註 JSON。每筆 `gold` 是文件名與唯一摘錄的配對。每份必要證據要有獨立標註。無答案案例的 recall 為空值。Baseline 固定一次搜尋，加一次回答。Agent 預設最多六個推理步、八次工具呼叫，並可額外進行獨立證據檢查。因此這是不同計算配置的系統比較。補查案例另用 `agent_initial_k=1` 保留資訊缺口，baseline 仍用 `k=5`。每筆執行記錄包含實際耗用量。
 
 人工檢查 `reference`、`response`、`citations` 和 `evidence`。用 JSON 填寫 `answer_correct`、`citations_support_claims`、`appropriate_abstention` 與 `notes`。將評語放在案例 ID 及模式下，例如 `{"reference":{"agent":{"answer_correct":true,"citations_support_claims":true}}}`。以下命令只合併人工標註，無推理費用。
 
@@ -74,7 +74,7 @@ flowchart TD
 | 怎麼證明流程是 Agentic？ | 指出由模型產生的工具參數與下一步如何依結果改變。比較找到 2.1 節引用與找不到保固期的 traces。修改搜尋 `k` 後重跑相同案例。 |
 | Hybrid 與 reranker 怎麼分工？ | Hybrid 先增加候選召回，reranker 對少量候選做 query–passage 配對打分。用 `--lexical-only` 比較型號和指代兩種案例。 |
 | 怎麼區分證據查到、被引用和支持答案？ | Recall 比較檢索結果與 gold。Membership 驗證引用曾送入上下文。語意支持逐項核對主張。試著把引用換成同文件中無關章節，看 membership 仍會成立。 |
-| 如何避免模型在文件中被指揮？ | 分離 system 指令與不可信資料。工具 schema、語料白名單及預算在 Python 執行。對比注入案例 trace 與預期輸出，再修改文件內的指令測試。 |
+| 如何避免模型在文件中被指揮？ | 分離 system 指令與不可信資料。工具 schema、語料白名單及預算在 Python 執行。交付版會在工具輸出隔離符合規則的明顯英文覆寫指令，保留索引原文並在 trace 記錄完整隔離的 chunk。規則仍可能漏掉改寫、跨行或跨語言攻擊，也可能隔離合法內容。 |
 | 什麼時候停止？ | 說明步數、工具呼叫、字元、重複和連續無新增證據的限制。把 `--max-steps` 設為 1，檢查 stop_reason 和已讀證據。 |
 | 怎麼知道多走幾步值得？ | 比較相同題目的必要證據、主張正確性與計算成本。也可給 baseline 和 Agent 相同工具預算，觀察改變的變因。 |
 

@@ -24,6 +24,7 @@ def runtime_arguments(parser):
     parser.add_argument('--context-chars', type=int, default=3000)
     parser.add_argument('--total-context-chars', type=int, default=12000)
     parser.add_argument('--baseline-k', type=int, choices=range(1, 11), default=5)
+    parser.add_argument('--agent-initial-k', type=int, choices=range(1, 11), default=5)
     parser.add_argument('--lexical-only', action='store_true')
     parser.add_argument('--embedding-model', default='qwen3-embedding:0.6b')
     parser.add_argument('--embedding-backend', choices=['ollama', 'sentence-transformers'],
@@ -98,14 +99,16 @@ class Runtime:
         a = self.args
         return OllamaChat(name, a.endpoint, a.timeout, a.chat_context_tokens)
 
-    def run(self, question, mode):
+    def run(self, question, mode, initial_k=None):
         a = self.args
+        initial_k = a.agent_initial_k if initial_k is None else initial_k
         model = self.chat(a.chat_model)
         checker_chat = self.chat(self.checker_model) if self.checker_model and mode == 'agent' else None
         if mode == 'agent':
             result = run_agent(question, self.tools, model, a.max_steps, a.max_tool_calls,
                                a.total_context_chars,
-                               checker=EvidenceChecker(checker_chat) if checker_chat else None)
+                               checker=EvidenceChecker(checker_chat) if checker_chat else None,
+                               initial_k=initial_k)
         elif mode == 'baseline':
             result = run_baseline(question, self.tools, model, a.total_context_chars, a.baseline_k)
         else:
@@ -115,6 +118,7 @@ class Runtime:
             'max_steps': a.max_steps if mode == 'agent' else 1,
             'max_tool_calls': a.max_tool_calls if mode == 'agent' else 1,
             'baseline_k': a.baseline_k if mode == 'baseline' else None,
+            'agent_initial_k': initial_k if mode == 'agent' else None,
         }
         result['embedding_stats'] = self.embedding_stats
         result['setup_seconds'] = self.setup_seconds

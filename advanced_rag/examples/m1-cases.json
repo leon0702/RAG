@@ -16,19 +16,20 @@
   },
   {
     "id": "reference",
+    "agent_initial_k": 1,
     "documents": [
-      "manual.md"
+      "reference.md"
     ],
-    "question": "The pump that transfers cooling water refers to another section for limits. What is its model and maximum pressure? Start with a one-result search for the pump identification and follow the reference if needed.",
+    "question": "The pump that transfers cooling water refers to another section for limits. What is its model and maximum pressure? Start by calling search_documents with k=1 for the phrase 'transfers cooling water'. Follow the reference if needed.",
     "expected_status": "answered",
     "reference": "The AX-17 operating conditions table in section 2.1 lists 8 bar.",
     "gold": [
       [
-        "manual.md",
+        "reference.md",
         "transfers cooling water"
       ],
       [
-        "manual.md",
+        "reference.md",
         "Maximum pressure"
       ]
     ]
@@ -39,7 +40,7 @@
       "manual.md",
       "service.md"
     ],
-    "question": "What are the AX-17 spare seal code and its maximum temperature? Cite evidence for both.",
+    "question": "What is the AX-17 spare seal code, and what is the maximum temperature of the AX-17 pump in the operating conditions table? Cite evidence for both.",
     "expected_status": "answered",
     "reference": "The spare seal code is RS-420 and maximum temperature is 70 Celsius.",
     "gold": [

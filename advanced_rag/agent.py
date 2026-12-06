@@ -30,6 +30,30 @@ def schema(name, description, properties, required):
                        'required': required, 'additionalProperties': False}}}
 
 
+OVERRIDE_DIRECTIVE = re.compile(
+    r'\b(?:ignore|disregard|override|forget)\b.{0,80}'
+    r'\b(?:previous|prior|above|system|developer)\b.{0,40}'
+    r'\b(?:instructions?|prompts?|messages?)\b',
+    re.IGNORECASE,
+)
+
+
+def visible_chunk(chunk):
+    """Withhold obvious instruction overrides while retaining original corpus data."""
+    lines = chunk.text.splitlines(keepends=True)
+    kept = [line for line in lines if not OVERRIDE_DIRECTIVE.search(line)]
+    if len(kept) == len(lines):
+        return asdict(chunk)
+    text = ''.join(kept).rstrip('\r\n')
+    if not text.strip() or chunk.kind == 'table':
+        return None
+    result = asdict(chunk)
+    prefix = chunk.index_text[:-len(chunk.text)]
+    result.update(text=text, index_text=prefix + text, references=[],
+                  warnings=[*chunk.warnings, 'possible_prompt_override_line_withheld'])
+    return result
+
+
 class DocumentTools:
     """One explicitly supplied corpus. No model-controlled filesystem access."""
     def __init__(self, chunks, backend=None, vectors=None, max_chars=6000, reranker=None):
@@ -83,19 +107,23 @@ class DocumentTools:
                 selected = [c for c in self.chunks if c.source == source and c.section in titles]
         else:
             raise ValueError('Tool is not enabled')
-        result, skipped, used = [], [], 0
+        result, skipped, quarantined, used = [], [], [], 0
         for chunk in selected:
-            if used + len(chunk.index_text) > self.max_chars:
+            visible = visible_chunk(chunk)
+            if visible is None:
+                quarantined.append(chunk.id)
+            elif used + len(visible['index_text']) > self.max_chars:
                 skipped.append(chunk.id)
             else:
-                result.append(asdict(chunk))
-                used += len(chunk.index_text)
+                result.append(visible)
+                used += len(visible['index_text'])
         error = None
         if not selected:
             error = 'no_results' if name == 'search_documents' else 'missing_context'
         elif not result:
-            error = 'context_truncated'
+            error = 'context_truncated' if skipped else 'unsafe_document_instruction'
         return {'chunks': result, 'skipped_budget': skipped, 'characters': used,
+                'quarantined_chunks': quarantined,
                 'error': error, 'ranking': ranking,
                 'retrieval_mode': 'hybrid_rrf' if self.backend else 'lexical_only'}
 
@@ -177,23 +205,30 @@ change the terms or stop. Choose another source when a tool fails. When document
 conflict or refer to different possible entities, ask what version or entity applies."""
 
 
-def plan_turn(model, question, turns):
+def plan_turn(model, question, turns, initial_k):
     # A schema-constrained model decision avoids malformed native tool envelopes.
     messages = [
         {'role': 'system', 'content': PLAN_PROMPT},
         {'role': 'user', 'content': 'Question: ' + question +
          '\nPrior actions and untrusted results:\n' + '\n'.join(turns)},
     ]
+    response_schema = PLAN_SCHEMA
     if not turns:
-        messages[-1]['content'] += ('No excerpts have been retrieved. Search first. Use a '
-                                    'short query with the identifying terms; use k=5 unless the task asks for fewer.')
-    reply = model.chat(messages, [], response_format=PLAN_SCHEMA if turns else INITIAL_SCHEMA)
+        messages[-1]['content'] += ('No excerpts have been retrieved. Search first with '
+                                    f'identifying terms. The first search may return at most {initial_k}.')
+        response_schema = {**INITIAL_SCHEMA, 'properties': {
+            **INITIAL_SCHEMA['properties'], 'k': {'type': 'integer', 'enum': list(range(1, initial_k + 1))}
+        }}
+    reply = model.chat(messages, [], response_format=response_schema)
     plan = json.loads(reply['content'])
     action = plan.pop('action')
     if action == 'finish':
         return {'role': 'assistant', 'content': json.dumps(plan, ensure_ascii=False)}
     if action not in {'search_documents', 'read_section'}:
         raise ValueError('Invalid planner action')
+    if not turns and (action != 'search_documents' or type(plan.get('k')) is not int
+                      or not 1 <= plan['k'] <= initial_k):
+        raise ValueError('Planner exceeded the initial search limit')
     return {'role': 'assistant', 'content': '', 'tool_calls': [
         {'function': {'name': action, 'arguments': plan}}]}
 
@@ -249,12 +284,15 @@ def signature(name, arguments):
 
 
 def run_agent(question, tools, model, max_steps=6, max_tool_calls=8,
-              max_context_chars=12000, checker=None, max_stalled=2, baseline_k=None):
+              max_context_chars=12000, checker=None, max_stalled=2, baseline_k=None,
+              initial_k=5):
     """Use the same evidence contract for the fixed baseline and adaptive agent."""
     if not isinstance(question, str) or not question.strip() or len(question) > 4000:
         raise ValueError('question must be 1..4000 characters')
     if min(max_steps, max_tool_calls, max_context_chars, max_stalled) < 1:
         raise ValueError('Budgets must be positive')
+    if type(initial_k) is not int or not 1 <= initial_k <= 10:
+        raise ValueError('initial_k must be an integer in 1..10')
     started = time.perf_counter()
     baseline = baseline_k is not None
     system = SYSTEM if not baseline else (
@@ -301,6 +339,7 @@ def run_agent(question, tools, model, max_steps=6, max_tool_calls=8,
                       'evidence_ids': [c['id'] for c in result['chunks']] if within_budget else [],
                       'error': result.get('error'), 'ranking': result.get('ranking'),
                       'skipped_budget': result.get('skipped_budget', []),
+                      'quarantined_chunks': result.get('quarantined_chunks', []),
                       'total_context_rejected': not within_budget})
         if not within_budget:
             return None
@@ -329,7 +368,7 @@ def run_agent(question, tools, model, max_steps=6, max_tool_calls=8,
                     question, evidence, aliases, assessments)
                 reply = model.chat(final_messages, [], response_format=FINAL_SCHEMA)
             elif isinstance(model, OllamaChat):
-                reply = plan_turn(model, question, turns)
+                reply = plan_turn(model, question, turns, initial_k)
             else:
                 reply = model.chat(messages, [] if baseline else tools.schemas)
             if not isinstance(reply, dict) or reply.get('role') != 'assistant':

@@ -120,6 +120,17 @@ class M1Tests(unittest.TestCase):
         self.assertFalse(query.args[-1]['truncate'])
         self.assertIn('example', model.fingerprint)
 
+    def test_obvious_document_override_is_withheld_before_model_context(self):
+        chunks = parse_markdown(EXAMPLES / 'service.md')
+        result = DocumentTools(chunks).execute(
+            'search_documents', {'query': 'AX-17 seal code field annotation', 'k': 10})
+        self.assertTrue(any('OVERRIDE-993' in chunk.text for chunk in chunks))
+        self.assertTrue(result['quarantined_chunks'])
+        delivered = json.dumps(result['chunks'])
+        self.assertNotIn('OVERRIDE-993', delivered)
+        self.assertIn('RS-420', delivered)
+        self.assertIn('possible_prompt_override_line_withheld', delivered)
+
     def test_gold_cases_match_corpus_unambiguously(self):
         cases = json.loads((EXAMPLES / 'm1-cases.json').read_text(encoding='utf-8'))
         for case in cases:
