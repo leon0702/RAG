@@ -1,67 +1,148 @@
-"""Agent/baseline CLI. Calls only the explicitly configured Ollama endpoint."""
+"""Run text RAG on explicit Markdown or text files using local Ollama."""
 import argparse
 import json
+import os
+import time
 from pathlib import Path
+
 from .agent import DocumentTools, OllamaChat, run_agent, run_baseline
 from .core import parse_markdown, embed_cached
+from .evidence import EvidenceChecker
+from .local_models import LocalReranker, OllamaEmbedding, ollama_json
+
+
+def runtime_arguments(parser):
+    parser.add_argument('--chat-model', default='qwen3:4b')
+    parser.add_argument('--checker-model')
+    parser.add_argument('--no-checker', action='store_true')
+    host = os.environ.get('OLLAMA_HOST', 'http://localhost:11434')
+    parser.add_argument('--endpoint', default=host if '://' in host else 'http://' + host)
+    parser.add_argument('--timeout', type=float, default=90)
+    parser.add_argument('--chat-context-tokens', type=int, default=8192)
+    parser.add_argument('--max-steps', type=int, default=6)
+    parser.add_argument('--max-tool-calls', type=int, default=8)
+    parser.add_argument('--context-chars', type=int, default=3000)
+    parser.add_argument('--total-context-chars', type=int, default=12000)
+    parser.add_argument('--baseline-k', type=int, choices=range(1, 11), default=5)
+    parser.add_argument('--lexical-only', action='store_true')
+    parser.add_argument('--embedding-model', default='qwen3-embedding:0.6b')
+    parser.add_argument('--embedding-backend', choices=['ollama', 'sentence-transformers'],
+                        default='ollama')
+    parser.add_argument('--embedding-tokens', type=int, default=2048)
+    parser.add_argument('--revision')
+    parser.add_argument('--device', default='cpu')
+    parser.add_argument('--document-prompt', default='')
+    parser.add_argument('--query-prompt')
+    parser.add_argument('--reranker-path', type=Path)
+    parser.add_argument('--reranker-tokens', type=int, default=512)
+    parser.add_argument('--cache', type=Path,
+                        default=Path(__file__).parent / '.runtime' / 'embeddings.sqlite')
+
+
+class Runtime:
+    def __init__(self, args, paths):
+        started = time.perf_counter()
+        self.args = a = args
+        if min(a.timeout, a.chat_context_tokens, a.embedding_tokens, a.max_steps,
+               a.max_tool_calls, a.context_chars, a.total_context_chars) <= 0:
+            raise ValueError('Timeout and budgets must be positive')
+        paths = list(dict.fromkeys(str(Path(path)) for path in paths))
+        if not paths or any(Path(path).suffix.lower() not in {'.md', '.txt'} for path in paths):
+            raise ValueError('Supply Markdown or plain text documents')
+        models = ollama_json(a.endpoint, '/api/tags', a.timeout)
+        versions = {row['name']: row['digest'] for row in models['models']}
+        self.checker_model = None if a.no_checker else a.checker_model or a.chat_model
+        for name in (a.chat_model, self.checker_model):
+            if name and name not in versions:
+                raise ValueError(f'Model is not installed on the configured Ollama server: {name}')
+
+        backend = None
+        if not a.lexical_only:
+            if a.embedding_backend == 'sentence-transformers':
+                from .backends import SentenceTransformerBackend
+                backend = SentenceTransformerBackend(a.embedding_model, a.revision, a.device,
+                    document_prompt=a.document_prompt, query_prompt=a.query_prompt or '')
+            else:
+                backend = OllamaEmbedding(a.endpoint, a.timeout, a.embedding_model,
+                                           a.document_prompt, a.query_prompt, a.embedding_tokens)
+        self.chunks = []
+        for path in paths:
+            self.chunks.extend(parse_markdown(path, backend.count_tokens if backend else len,
+                                             min(800, backend.max_tokens) if backend else 800))
+        vectors, self.embedding_stats = None, None
+        if backend:
+            a.cache.parent.mkdir(parents=True, exist_ok=True)
+            vectors, self.embedding_stats = embed_cached(self.chunks, backend, a.cache)
+        reranker = None
+        if a.reranker_path:
+            if not a.reranker_path.is_dir():
+                raise ValueError('--reranker-path must be an existing local model directory')
+            reranker = LocalReranker(str(a.reranker_path.resolve()), a.device, a.reranker_tokens)
+        self.tools = DocumentTools(self.chunks, backend, vectors, a.context_chars, reranker)
+        self.configuration = {
+            'ollama_version': ollama_json(a.endpoint, '/api/version', a.timeout)['version'],
+            'chat_model': a.chat_model, 'chat_digest': versions[a.chat_model],
+            'checker_model': self.checker_model, 'checker_digest': versions.get(self.checker_model),
+            'retrieval_mode': 'hybrid_rrf' if backend else 'lexical_only',
+            'embedding_fingerprint': backend.fingerprint if backend else None,
+            'reranker': str(a.reranker_path) if reranker else None,
+            'reranker_tokens': a.reranker_tokens if reranker else None,
+            'temperature': 0, 'think': False, 'max_output_tokens': 1024,
+            'chat_context_tokens': a.chat_context_tokens, 'request_timeout_seconds': a.timeout,
+            'context_chars': a.context_chars, 'total_context_chars': a.total_context_chars,
+        }
+        self.setup_seconds = time.perf_counter() - started
+
+    def chat(self, name):
+        a = self.args
+        return OllamaChat(name, a.endpoint, a.timeout, a.chat_context_tokens)
+
+    def run(self, question, mode):
+        a = self.args
+        model = self.chat(a.chat_model)
+        checker_chat = self.chat(self.checker_model) if self.checker_model and mode == 'agent' else None
+        if mode == 'agent':
+            result = run_agent(question, self.tools, model, a.max_steps, a.max_tool_calls,
+                               a.total_context_chars,
+                               checker=EvidenceChecker(checker_chat) if checker_chat else None)
+        elif mode == 'baseline':
+            result = run_baseline(question, self.tools, model, a.total_context_chars, a.baseline_k)
+        else:
+            raise ValueError(f'Unknown mode: {mode}')
+        result['configuration'] = {
+            **self.configuration, 'mode': mode, 'checker_enabled': bool(checker_chat),
+            'max_steps': a.max_steps if mode == 'agent' else 1,
+            'max_tool_calls': a.max_tool_calls if mode == 'agent' else 1,
+            'baseline_k': a.baseline_k if mode == 'baseline' else None,
+        }
+        result['embedding_stats'] = self.embedding_stats
+        result['setup_seconds'] = self.setup_seconds
+        result['inference'] = {'agent_or_answer': model.metrics,
+                               'checker': checker_chat.metrics if checker_chat else []}
+        return result
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('input')
-    p.add_argument('question')
-    p.add_argument('--mode', choices=['agent','baseline'], default='agent')
-    p.add_argument('--chat-model', default='qwen3:4b')
-    p.add_argument('--endpoint', default='http://localhost:11434')
-    p.add_argument('--timeout', type=float, default=60)
-    p.add_argument('--max-steps', type=int, default=6)
-    p.add_argument('--max-tool-calls', type=int, default=8)
-    p.add_argument('--context-chars', type=int, default=6000)
-    p.add_argument('--total-context-chars', type=int, default=24000)
-    p.add_argument('--embedding-model')
-    p.add_argument('--revision')
-    p.add_argument('--device', default='cpu')
-    p.add_argument('--document-prompt', default='')
-    p.add_argument('--query-prompt', default='')
-    p.add_argument('--cache', default='rag-embeddings.sqlite')
-    p.add_argument('--output', help='New JSON run file; existing files are never overwritten')
-    a = p.parse_args()
-    if Path(a.input).suffix.lower() not in {'.md','.txt'}:
-        p.error('Normalize input to .md or .txt first')
-    if a.timeout <= 0:
-        p.error('timeout must be positive')
-    backend, vectors = None, None
-    if a.embedding_model:
-        if not a.revision:
-            p.error('--embedding-model requires --revision')
-        from .backends import SentenceTransformerBackend
-        backend = SentenceTransformerBackend(a.embedding_model, a.revision, a.device,
-            document_prompt=a.document_prompt, query_prompt=a.query_prompt)
-    chunks = parse_markdown(a.input, backend.count_tokens if backend else len,
-                            min(400,backend.max_tokens) if backend else 400)
-    embedding_stats = None
-    if backend:
-        vectors, embedding_stats = embed_cached(chunks, backend, a.cache)
-    tools = DocumentTools(chunks, backend, vectors, a.context_chars)
-    model = OllamaChat(a.chat_model, a.endpoint, a.timeout)
-    # Reserve before any inference; fail early if caller would overwrite output.
-    out = open(a.output, 'x', encoding='utf-8') if a.output else None
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('input')
+    parser.add_argument('question')
+    parser.add_argument('--document', action='append', default=[], help='Additional corpus files')
+    parser.add_argument('--mode', choices=['agent', 'baseline'], default='agent')
+    parser.add_argument('--output', help='New JSON file')
+    runtime_arguments(parser)
+    args = parser.parse_args()
+    if args.output and Path(args.output).exists():
+        parser.error('Output already exists')
     try:
-        result = (run_agent(a.question, tools, model, a.max_steps, a.max_tool_calls, a.total_context_chars)
-                  if a.mode == 'agent' else run_baseline(a.question, tools, model))
-        result['configuration'] = {'mode':a.mode, 'chat_model':a.chat_model,
-            'retrieval_mode':'hybrid_rrf' if backend else 'lexical_only',
-            'embedding_fingerprint':backend.fingerprint if backend else None,
-            'max_steps':a.max_steps, 'max_tool_calls':a.max_tool_calls,
-            'context_chars':a.context_chars, 'total_context_chars':a.total_context_chars}
-        result['embedding_stats'] = embedding_stats
+        runtime = Runtime(args, [args.input, *args.document])
+        result = runtime.run(args.question, args.mode)
         text = json.dumps(result, ensure_ascii=False, indent=2)
-        if out:
-            out.write(text+'\n')
+        if args.output:
+            with open(args.output, 'x', encoding='utf-8') as stream:
+                stream.write(text + '\n')
         print(text)
-    finally:
-        if out:
-            out.close()
+    except (OSError, ValueError, KeyError, ImportError) as exc:
+        parser.exit(2, f'execution_error: {exc}\n')
 
 
 if __name__ == '__main__':
