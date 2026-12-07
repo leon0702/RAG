@@ -75,9 +75,36 @@ def neighbors(hit, chunks):
             and 'unresolved_recipe_order' not in c.warnings]
 
 
-def retrieval(runtime, question, method, expand, k, chars, tokens):
+def prefer_unique_heading(question, ranked, corpus):
+    """Promote at most one exact heading with a single substantive source block."""
+    def label(chunk):
+        heading = chunk.section.rsplit(' > ', 1)[-1]
+        return re.sub(r'^.*\bPDF \d+\s+', '', heading).strip()
+
+    query = ''.join(question.split()).casefold()
+    counts = {}
+    for chunk in corpus:
+        title = label(chunk)
+        if chunk.kind in {'text', 'table'} and re.fullmatch(r'[\u3400-\u9fff]{2,12}', title):
+            counts[title] = counts.get(title, 0) + 1
+    hits = [(len(label(c)), -i) for i, c in enumerate(ranked)
+            if c.kind in {'text', 'table'} and counts.get(label(c)) == 1 and label(c) in query]
+    if not hits:
+        return ranked, None
+    index = -max(hits)[1]
+    chosen = ranked[index]
+    return [chosen, *ranked[:index], *ranked[index + 1:]], {
+        'heading': label(chosen), 'chunk_id': chosen.id, 'original_rank': index + 1,
+    }
+
+
+def retrieval(runtime, question, method, expand, k, chars, tokens, *, heading_priority=False):
     started = perf_counter()
     ranked, reranking = runtime.tools.rank(question, 20, method)
+    original_ranks = {c.id: i for i, c in enumerate(ranked, 1)}
+    heading_match = None
+    if heading_priority:
+        ranked, heading_match = prefer_unique_heading(question, ranked, runtime.chunks)
     ranked_at = perf_counter()
     ranked_rows = [describe(c, runtime.assets) for c in ranked]
     hits = ranked[:k]
@@ -105,7 +132,9 @@ def retrieval(runtime, question, method, expand, k, chars, tokens):
     return {
         'question': question, 'method': method, 'expand': expand, 'k': k,
         'status': 'ready' if evidence else 'no_context' if hits else 'no_results',
-        'ranked': [{**row, 'rank': i} for i, row in enumerate(ranked_rows, 1)],
+        'ranked': [{**row, 'rank': i, 'original_rank': original_ranks[row['id']]}
+                   for i, row in enumerate(ranked_rows, 1)],
+        'heading_match': heading_match,
         'expanded': [describe(c, runtime.assets) for c in unique.values()],
         'evidence': evidence, 'omitted_by_budget': omitted, 'quarantined': quarantined,
         'context_chars': used, 'context_char_limit': chars,
@@ -125,6 +154,10 @@ def direct(runtime, row):
     question = row['question']
     aliases = {key: f'E{i}' for i, key in enumerate(evidence, 1)}
     messages = answer_messages(question, evidence, aliases, [])
+    messages[0]['content'] += (
+        ' Treat section headers, source filenames and page labels as locator metadata. '
+        'Only the excerpt text can establish a model number or other product facts. '
+        'If a fact is missing, do not speculate about what a metadata label denotes.')
     model = runtime.chat(runtime.args.chat_model)
     row.update(messages=messages, evidence_aliases=aliases)
     try:

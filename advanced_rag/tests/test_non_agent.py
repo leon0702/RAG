@@ -6,7 +6,8 @@ import unittest
 
 from advanced_rag.agent import DocumentTools
 from advanced_rag.core import parse_markdown
-from advanced_rag.non_agent import direct, neighbors, retrieval, structured_chunks
+from advanced_rag.non_agent import (direct, neighbors, prefer_unique_heading, retrieval,
+                                    structured_chunks)
 
 
 class NonAgentTests(unittest.TestCase):
@@ -63,3 +64,18 @@ class NonAgentTests(unittest.TestCase):
         self.assertEqual(row['status'], 'invalid_model_output')
         self.assertEqual(row['semantic_review'], 'not_run')
         self.assertIn('E999', row['raw_reply']['content'])
+
+
+    def test_only_unique_exact_heading_can_promote_a_ranked_chunk(self):
+        self.path.write_text('# manual PDF 1 型號\n\nModel No. example\n\n'
+                             '# manual PDF 2 注意事項\n\n第一段\n\n第二段\n',
+                             encoding='utf8')
+        corpus = parse_markdown(self.path)
+        ranked = [corpus[1], corpus[2], corpus[0]]
+        ordered, match = prefer_unique_heading('手冊的型號是什麼？', ranked, corpus)
+        self.assertEqual(ordered[0], corpus[0])
+        self.assertEqual(match['original_rank'], 3)
+        self.assertEqual(prefer_unique_heading('注意事項有什麼？', ranked, corpus),
+                         (ranked, None))
+        self.assertEqual(prefer_unique_heading('型號是什麼？', ranked[:2], corpus),
+                         (ranked[:2], None))
