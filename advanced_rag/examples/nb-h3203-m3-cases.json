@@ -1,0 +1,216 @@
+[
+  {
+    "id": "capacity",
+    "split": "dev",
+    "kind": "fact",
+    "question": "規格表標示的容積是多少？",
+    "reference": "32 L",
+    "structured_query": null,
+    "gold": [
+      [
+        "TC21",
+        "32 L"
+      ]
+    ]
+  },
+  {
+    "id": "pizza_mode",
+    "split": "dev",
+    "kind": "relation",
+    "question": "手冊薄餅食譜的預熱使用哪種加熱模式？",
+    "reference": "上下管加熱，210°C，預熱10分鐘。",
+    "structured_query": {
+      "entity": "薄餅",
+      "paths": [
+        [
+          "heating_mode"
+        ]
+      ]
+    },
+    "gold": [
+      "pizza_heat"
+    ]
+  },
+  {
+    "id": "pizza_foil",
+    "split": "dev",
+    "kind": "two_hop",
+    "question": "披薩用的鋁箔紙需避免碰觸烤箱哪個部件？",
+    "reference": "薄餅用鋪鋁箔紙的搪瓷烤盤。鋁箔紙不應接觸發熱管。",
+    "structured_query": {
+      "entity": "披薩",
+      "paths": [
+        [
+          "uses_accessory",
+          "avoid_contact"
+        ]
+      ]
+    },
+    "gold": [
+      "pizza_foil",
+      "foil_heater"
+    ]
+  },
+  {
+    "id": "stay_on",
+    "split": "dev",
+    "kind": "conditional",
+    "question": "選擇 Stay On 連續模式時，烘烤完畢要怎麼做？",
+    "reference": "烘烤後手動關閉定時器。",
+    "structured_query": {
+      "entity": "Stay On",
+      "paths": [
+        [
+          "operation_step"
+        ]
+      ]
+    },
+    "gold": [
+      "stay_off"
+    ]
+  },
+  {
+    "id": "thick",
+    "split": "dev",
+    "kind": "conditional",
+    "question": "薄餅皮較厚時，手冊有沒有說烘焗時間可能要調整？",
+    "reference": "可能需要較長時間，沒有固定加多少。",
+    "structured_query": {
+      "entity": "薄餅",
+      "paths": [
+        [
+          "exception"
+        ]
+      ]
+    },
+    "gold": [
+      "pizza_thick"
+    ]
+  },
+  {
+    "id": "ambiguous",
+    "split": "dev",
+    "kind": "ambiguity",
+    "question": "我說的是那個配件，放入電焗爐時要注意甚麼？",
+    "reference": "需釐清說的是哪一種配件。",
+    "structured_query": {
+      "entity": "配件",
+      "paths": [
+        [
+          "operation_step"
+        ]
+      ]
+    },
+    "gold": []
+  },
+  {
+    "id": "whole_rack",
+    "split": "holdout",
+    "kind": "relation",
+    "question": "焗全雞時，接油脂用的搪瓷烤盤放第幾層？",
+    "reference": "第三層，限該食譜的承油烤盤。",
+    "structured_query": {
+      "entity": "烤全雞",
+      "paths": [
+        [
+          "rack_position"
+        ]
+      ]
+    },
+    "gold": [
+      "whole_level"
+    ]
+  },
+  {
+    "id": "whole_oil",
+    "split": "holdout",
+    "kind": "two_hop",
+    "question": "焗全雞用來接油的配件是甚麼？安全注意事項允許用它單獨加熱油嗎？",
+    "reference": "搪瓷烤盤。不可單獨在盤內加熱油。",
+    "structured_query": {
+      "entity": "焗全雞",
+      "paths": [
+        [
+          "uses_accessory",
+          "prohibit_action"
+        ]
+      ]
+    },
+    "gold": [
+      "whole_tray",
+      "tray_oil"
+    ]
+  },
+  {
+    "id": "pizza_insert",
+    "split": "holdout",
+    "kind": "two_hop",
+    "question": "薄餅會使用哪一種烤盤？依照一般放置注意事項，將這種烤盤放入烤箱時應確保甚麼？",
+    "reference": "搪瓷烤盤。放入時確保後端位置正確插入以防翻倒。",
+    "structured_query": {
+      "entity": "薄餅",
+      "paths": [
+        [
+          "uses_accessory",
+          "operation_step"
+        ]
+      ]
+    },
+    "gold": [
+      "pizza_tray",
+      "tray_insert"
+    ]
+  },
+  {
+    "id": "ferment",
+    "split": "holdout",
+    "kind": "conditional",
+    "question": "用發酵功能時，放麵團前要預熱多久？",
+    "reference": "放麵團前預熱3分鐘。",
+    "structured_query": {
+      "entity": "發酵",
+      "paths": [
+        [
+          "operation_step"
+        ]
+      ]
+    },
+    "gold": [
+      "ferment_preheat"
+    ]
+  },
+  {
+    "id": "dishwasher",
+    "split": "holdout",
+    "kind": "negative",
+    "question": "依手冊，產品部件可以使用洗碗機清潔嗎？",
+    "reference": "不可，適用所有部件。",
+    "structured_query": {
+      "entity": "NB-H3203",
+      "paths": [
+        [
+          "prohibit_action"
+        ]
+      ]
+    },
+    "gold": [
+      "oven_dishwasher"
+    ]
+  },
+  {
+    "id": "wifi",
+    "split": "holdout",
+    "kind": "no_answer",
+    "question": "NB-H3203 的 Wi-Fi 配對 PIN 是多少？",
+    "reference": "手冊沒有提供。",
+    "structured_query": {
+      "entity": "NB-H3203",
+      "paths": [
+        [
+          "operation_step"
+        ]
+      ]
+    },
+    "gold": []
+  }
+]
