@@ -57,6 +57,10 @@ def runtime_arguments(parser):
                         default=Path(__file__).parent / '.runtime' / 'embeddings.sqlite')
 
 
+class RerankerLoadError(ValueError):
+    pass
+
+
 class Runtime:
     def __init__(self, args, paths, chunk_parser=parse_markdown):
         started = time.perf_counter()
@@ -101,10 +105,15 @@ class Runtime:
             a.cache.parent.mkdir(parents=True, exist_ok=True)
             vectors, self.embedding_stats = embed_cached(self.chunks, backend, a.cache)
         reranker = None
+        reranker_started = time.perf_counter()
         if a.reranker_path:
             if not a.reranker_path.is_dir():
                 raise ValueError('--reranker-path must be an existing local model directory')
-            reranker = LocalReranker(str(a.reranker_path.resolve()), a.device, a.reranker_tokens)
+            try:
+                reranker = LocalReranker(str(a.reranker_path.resolve()), a.device, a.reranker_tokens)
+            except (ImportError, OSError, ValueError, TypeError, RuntimeError) as exc:
+                raise RerankerLoadError(f'Cannot load the local CrossEncoder ({type(exc).__name__})') from exc
+        self.reranker_load_seconds = time.perf_counter() - reranker_started if reranker else None
         self.graph = None
         if a.graph_records:
             if len(paths) != 1:

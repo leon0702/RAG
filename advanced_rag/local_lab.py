@@ -3,6 +3,8 @@ import argparse
 from copy import deepcopy
 from hashlib import sha256
 import json
+import os
+from pathlib import Path
 import re
 from time import perf_counter
 from urllib.parse import urlsplit
@@ -10,7 +12,7 @@ from uuid import uuid4
 
 import streamlit as st
 
-from advanced_rag.ask import Runtime, runtime_arguments
+from advanced_rag.ask import RerankerLoadError, Runtime, runtime_arguments
 from advanced_rag.core import parse_markdown
 from advanced_rag.graph_store import MAX_HOPS, RelationStore, source_chunks
 from advanced_rag.local_models import ollama_json
@@ -87,6 +89,9 @@ def answer_snapshot(runtime, snapshot, signature):
 
 
 def safe_error(exc, args):
+    if isinstance(exc, RerankerLoadError):
+        return ('本機 BGE 無法載入或執行。請依指南確認離線快照檔案與 Python 依賴。'
+                f'（{exc}）')
     if isinstance(exc, OSError):
         return '無法連線或讀取資料。請確認 Ollama 服務與 OLLAMA_HOST，或檢查本機資料檔案。'
     if isinstance(exc, ImportError):
@@ -158,6 +163,10 @@ def evidence_view(row):
     cols[3].metric('入選正文', f"{row['context_chars']} 字元")
     st.caption(f"索引初次準備 {row['index_setup_seconds']:.2f} s（快取重用時為歷史值）。"
                '不同方法的排名各自解讀。')
+    if row.get('reranking') == 'reranked':
+        st.caption(f"BGE 已重排 · {row['rerank_seconds']:.3f} s · 首次載入 {row['reranker_load_seconds']:.2f} s")
+    elif row.get('reranking') == 'reranker_skipped_token_limit':
+        st.warning('BGE 未執行：候選包含超出模型 token 上限的配對，保留原排序規則。')
     ranked, expanded, evidence, skipped = st.tabs(['候選排名', '擴展後內容', '回答輸入', '略過內容'])
     with ranked:
         match = row.get('heading_match')
@@ -195,13 +204,21 @@ def search_page(args, assets, layout, comparison=False):
     method = 'Hybrid' if comparison else cols[0].selectbox('檢索方法', METHODS, index=2)
     k = cols[1].number_input('Top k', min_value=1, max_value=10, value=5, key=f'{key}-k')
     expand = cols[2].checkbox('相鄰擴展', key=f'{key}-expand')
-    signature = (question, method, layout, k, expand, fingerprint(args.page_manifest),
+    rerank = st.checkbox('使用本機 BGE 重排', key=f'{key}-rerank')
+    if rerank:
+        configured = os.environ.get('RAG_RERANKER_PATH')
+        if not configured or not Path(configured).is_dir():
+            st.warning('找不到本機 BGE 快照。請設定 RAG_RERANKER_PATH 後重新啟動。')
+        args.reranker_path = Path(configured) if configured else None
+    valid_reranker = not rerank or bool(args.reranker_path and args.reranker_path.is_dir())
+
+    signature = (question, method, layout, k, expand, rerank, fingerprint(args.page_manifest),
                  fingerprint(assets.markdown), tuple(sorted(vars(args).items())), BUDGET)
     snapshot = st.session_state.get(key)
     valid = current_search(snapshot, signature)
     actions = st.columns(2)
     find = actions[0].button('比較三種檢索方法' if comparison else '只搜尋',
-                             type='primary', disabled=not question or oversized, key=f'{key}-run')
+                             type='primary', disabled=not question or oversized or not valid_reranker, key=f'{key}-run')
     answer = (not comparison and actions[1].button('根據這批證據回答',
               disabled=not valid or not snapshot['row'].get('evidence')))
     if find:

@@ -98,10 +98,35 @@ def prefer_unique_heading(question, ranked, corpus):
     }
 
 
+CANDIDATE_WIDTH = 20
+
+
 def retrieval(runtime, question, method, expand, k, chars, tokens, *, heading_priority=False):
     started = perf_counter()
-    ranked, reranking = runtime.tools.rank(question, 20, method)
+    ranked, _ = runtime.tools.rank(question, CANDIDATE_WIDTH, method, apply_reranker=False)
+    candidate_seconds = perf_counter() - started
+    return assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
+                              ranked, heading_priority, runtime.tools.reranker, candidate_seconds)
+
+
+def assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
+                       candidates, heading_priority, reranker, candidate_seconds):
+    """Reuse identical candidates for a paired comparison; apply heading policy last."""
+    started = perf_counter()
+    ranked = list(candidates)
     original_ranks = {c.id: i for i, c in enumerate(ranked, 1)}
+    score_by_id = {}
+    reranking = 'disabled'
+    if reranker is not None:
+        reranking = 'no_candidates'
+        if ranked:
+            scores = reranker.score(question, ranked)
+            reranking = 'reranker_skipped_token_limit' if scores is None else 'reranked'
+            if scores is not None:
+                score_by_id = {c.id: score for c, score in zip(ranked, scores)}
+                ranked.sort(key=lambda c: -score_by_id[c.id])
+    rerank_seconds = perf_counter() - started if reranker is not None else 0.0
+    score_ranks = {c.id: i for i, c in enumerate(ranked, 1)}
     heading_match = None
     if heading_priority:
         ranked, heading_match = prefer_unique_heading(question, ranked, runtime.chunks)
@@ -132,21 +157,26 @@ def retrieval(runtime, question, method, expand, k, chars, tokens, *, heading_pr
     return {
         'question': question, 'method': method, 'expand': expand, 'k': k,
         'status': 'ready' if evidence else 'no_context' if hits else 'no_results',
-        'ranked': [{**row, 'rank': i, 'original_rank': original_ranks[row['id']]}
+        'ranked': [{**row, 'rank': i, 'original_rank': original_ranks[row['id']],
+                    'rerank_rank': score_ranks[row['id']],
+                    'rerank_score': score_by_id.get(row['id'])}
                    for i, row in enumerate(ranked_rows, 1)],
         'heading_match': heading_match,
         'expanded': [describe(c, runtime.assets) for c in unique.values()],
         'evidence': evidence, 'omitted_by_budget': omitted, 'quarantined': quarantined,
         'context_chars': used, 'context_char_limit': chars,
         'estimated_context_tokens_utf8_bytes': estimated, 'context_estimate_limit': tokens,
-        'reranking': reranking, 'ranking_seconds': ranked_at - started,
-        'assembly_seconds': perf_counter() - ranked_at, 'retrieval_seconds': perf_counter() - started,
+        'reranking': reranking, 'candidate_width': CANDIDATE_WIDTH,
+        'candidate_seconds': candidate_seconds, 'rerank_seconds': rerank_seconds,
+        'reranker_load_seconds': getattr(runtime, 'reranker_load_seconds', None),
+        'ranking_seconds': candidate_seconds + ranked_at - started,
+        'assembly_seconds': perf_counter() - ranked_at, 'retrieval_seconds': candidate_seconds + perf_counter() - started,
         'configuration': runtime.configuration, 'index_setup_seconds': runtime.setup_seconds,
         'embedding_stats': runtime.embedding_stats, 'chunk_count': len(runtime.chunks),
     }
 
 
-def direct(runtime, row):
+def direct(runtime, row, *, evidence_guard=True):
     row['semantic_review'] = 'not_run'
     evidence = row['evidence']
     if not evidence:
@@ -158,6 +188,19 @@ def direct(runtime, row):
         ' Treat section headers, source filenames and page labels as locator metadata. '
         'Only the excerpt text can establish a model number or other product facts. '
         'If a fact is missing, do not speculate about what a metadata label denotes.')
+    if evidence_guard:
+        messages[0]['content'] += (
+            ' Assess each requested operation or condition separately. A description of how '
+            'a part is used in one task does not establish permission for a different task. '
+            'If an excerpt does not establish whether an operation is allowed, explicitly say '
+            'that the provided evidence does not establish it. Do not offer alternative methods '
+            'as a substitute for missing evidence. Retain explicit prohibitions and conditions. '
+            'Use partial_answer when you can support only part of the question.')
+        messages[-1]['content'] += (
+            '\nAnswer each subquestion separately. For a yes/no question about permitted use, '
+            'look for an excerpt that directly supports permission or prohibition for that use. '
+            'If neither is present, answer that subquestion with 無法從提供的原文確認 '
+            '(or the equivalent in the user language), without inferring a yes or no.')
     model = runtime.chat(runtime.args.chat_model)
     row.update(messages=messages, evidence_aliases=aliases)
     try:
@@ -276,7 +319,8 @@ def main():
                     if not question or len(question.encode('utf8')) > 1500:
                         raise ValueError('Question exceeds the direct-context allowance or is empty')
                     row = retrieval(runtime, question, args.method, args.expand, args.baseline_k,
-                                    args.context_chars, args.context_estimate)
+                                    args.context_chars, args.context_estimate,
+                                    heading_priority=args.layout == 'structured')
                     if args.operation == 'answer':
                         direct(runtime, row)
                 except (OSError, ValueError) as exc:

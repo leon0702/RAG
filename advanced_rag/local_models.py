@@ -76,14 +76,21 @@ class LocalReranker:
                                   local_files_only=True)
         self.max_tokens = self.model.max_length
 
-    def rank(self, query, chunks):
+    def score(self, query, chunks):
+        """Return finite scores, or None if the model's token budget would truncate a pair."""
         pairs = [(query, chunk.index_text) for chunk in chunks]
         tokenizer = self.model.tokenizer
         if any(len(tokenizer(q, text, truncation=False)['input_ids']) > self.max_tokens
                for q, text in pairs):
-            return chunks, 'reranker_skipped_token_limit'
+            return None
         scores = self.model.predict(pairs)
         if len(scores.shape) != 1 or not all(math.isfinite(score) for score in scores):
             raise ValueError('Reranker must return one finite score per pair')
+        return [float(score) for score in scores]
+
+    def rank(self, query, chunks):
+        scores = self.score(query, chunks)
+        if scores is None:
+            return chunks, 'reranker_skipped_token_limit'
         indices = sorted(range(len(chunks)), key=lambda i: -scores[i])
         return [chunks[i] for i in indices], 'reranked'
