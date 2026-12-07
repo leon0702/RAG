@@ -67,6 +67,19 @@ class VisionTests(unittest.TestCase):
         self.assertTrue(self.inspector.metrics[0]['pixels_sent'])
 
     @patch('advanced_rag.vision.ollama_json')
+    def test_opt_in_free_format_wraps_observation_and_rejects_uncertainty(self, transport):
+        self.inspector.output_format = 'free'
+        transport.side_effect = [
+            {'message': {'role': 'assistant', 'content': '左邊'}, 'done_reason': 'stop'},
+            {'message': {'role': 'assistant', 'content': '無法辨識'}, 'done_reason': 'stop'},
+            {'message': {'role': 'assistant', 'content': '左邊'}, 'done_reason': 'length'},
+        ]
+        self.assertEqual(self.inspector.inspect_image(self.image_id, 'Which way?')['chunks'][0]['text'], '左邊')
+        self.assertNotIn('format', transport.call_args.args[-1])
+        self.assertEqual(self.inspector.inspect_image(self.image_id, 'Which way?')['error'], 'image_unclear')
+        self.assertEqual(self.inspector.inspect_image(self.image_id, 'Which way?')['error'], 'vision_output_truncated')
+
+    @patch('advanced_rag.vision.ollama_json')
     def test_paths_integrity_and_limits_are_enforced_before_transport(self, transport):
         self.assertEqual(self.inspector.inspect_image('../outside.png', 'Look')['error'], 'unknown_image_id')
         self.assertEqual(self.inspector.inspect_image(self.image_id, 'Look', region=(0, 0, 1, 1))['error'],
@@ -127,8 +140,27 @@ class VisionTests(unittest.TestCase):
         self.assertNotIn('inspect_image', options['properties']['action']['enum'])
         model.chat.return_value = assistant({'action': 'inspect_image', 'image_id': self.image_id,
                                              'question': 'Where?'})
-        reply = plan_turn(model, 'Where?', ['prior search'], 5, vision_enabled=True)
+        reply = plan_turn(model, 'Where?', ['prior search'], 5, vision_enabled=True,
+                          image_candidates=[self.assets.metadata(self.assets.by_id[self.image_id])])
+        inspection = model.chat.call_args.kwargs['response_format']['anyOf'][1]
+        self.assertEqual(inspection['properties']['image_id']['enum'], [self.image_id])
+        self.assertEqual(set(inspection['required']), {'action', 'image_id', 'question'})
+        self.assertFalse(inspection['additionalProperties'])
         self.assertEqual(reply['tool_calls'][0]['function']['name'], 'inspect_image')
+
+    def test_bad_arguments_return_fields_and_discovered_candidates(self):
+        documents = Mock(backend=None)
+        documents.execute.return_value = {'chunks': [
+            {'source': str(self.doc), 'section': 'TC12 PDF 54', 'kind': 'text'}]}
+        tools = PageTools(documents, self.assets, self.inspector)
+        tools.execute('search_documents', {'query': 'TC12'})
+        result = tools.execute('inspect_image', {'image_id': 'unknown', 'query': 'extra'})
+        self.assertEqual(result['missing_fields'], ['question'])
+        self.assertEqual(result['extra_fields'], ['query'])
+        self.assertEqual(result['candidates'][0]['image_id'], self.image_id)
+        error = tools.execute('inspect_image', {'image_id': 'unknown', 'question': 'Where?'})
+        self.assertEqual(error['error'], 'unknown_image_id')
+        self.assertFalse(self.inspector.metrics)
 
     @patch('advanced_rag.vision.ollama_json')
     def test_adaptive_visual_flow_cites_inspection_not_page_marker(self, transport):

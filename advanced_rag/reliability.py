@@ -27,8 +27,10 @@ CHECK = {
     'required': ['requirements', 'sufficient', 'ambiguities', 'conflicts', 'suggested_action'],
     'additionalProperties': False,
 }
-CHECK_PROMPT = """Decompose the question into EVERY independently requested fact, not
-facts found in the excerpts. Review each supplied requirement_id exactly once.
+CHECK_PROMPT = """Review each supplied requirement_id exactly once against the evidence.
+First check the text itself, including numbers and mixed-language table values. An unavailable
+image capability affects only pixel questions. For missing or unsupported items return no IDs
+or quotes. Use unsupported only when the requested answer depends on pixels unavailable to you.
 Use only the supplied IDs. Do not add requirements or reinterpret them by renaming.
 Classify each item using only the supplied evidence.
 Supported requires an explicit quoted answer value; a topic, heading or pointer is
@@ -176,7 +178,8 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
         if not supported:
             image_errors = [t.get('error') for t in trace if t.get('tool') == 'inspect_image']
             hard_errors = {'image_file_missing', 'image_manifest_mismatch', 'vision_timeout',
-                           'vision_transport_error', 'invalid_image_or_vision_output'}
+                           'vision_transport_error', 'invalid_image_or_vision_output',
+                           'vision_output_truncated', 'invalid_free_vision_output'}
             if not any(c['kind'] == 'visual_observation' for c in evidence.values()):
                 if image_errors and image_errors[-1] in hard_errors:
                     return finish('execution_error', image_errors[-1])
@@ -223,7 +226,9 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
                 return conclude('tool_budget')
             if deadline is not None and time.perf_counter() >= deadline:
                 return finish('budget_exhausted', 'overall_time_budget')
-            decision = (plan_turn(planner, question, turns, initial_k, vision_enabled=True)
+            decision = (plan_turn(planner, question, turns, initial_k, vision_enabled=True,
+                                  image_candidates=[c['page_image'] for c in evidence.values()
+                                                    if c.get('page_image')])
                         if vision_enabled else plan_turn(planner, question, turns, initial_k))
             if not decision.get('tool_calls'):
                 if report.get('sufficient') or stalled or repairs or not report:
