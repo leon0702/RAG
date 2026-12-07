@@ -1,0 +1,334 @@
+{
+  "source_sha256": "08def0c88a2372fe167196242f530dd616136a107e4cf224c85661fcce9eeb33",
+  "markdown_sha256": "6a8a0cdea5556ef8bb92d9c87d3943aaa8a0dc478ac73bee388a3d1e42208afe",
+  "edition": "NB-H3203 zh-Hant",
+  "entities": [
+    {
+      "id": "pizza",
+      "label": "薄餅",
+      "type": "recipe",
+      "aliases": [
+        "披薩"
+      ]
+    },
+    {
+      "id": "whole_chicken",
+      "label": "焗全雞",
+      "type": "recipe",
+      "aliases": [
+        "烤全雞"
+      ]
+    },
+    {
+      "id": "foil",
+      "label": "鋁箔紙",
+      "type": "accessory",
+      "aliases": [
+        "錫紙"
+      ]
+    },
+    {
+      "id": "tray",
+      "label": "搪瓷烤盤",
+      "type": "accessory",
+      "aliases": [
+        "琺瑯質烤盤"
+      ]
+    },
+    {
+      "id": "rack",
+      "label": "烤網",
+      "type": "accessory",
+      "aliases": []
+    },
+    {
+      "id": "rotisserie",
+      "label": "旋轉烤叉",
+      "type": "accessory",
+      "aliases": []
+    },
+    {
+      "id": "upper_lower",
+      "label": "上下管加熱",
+      "type": "heating_mode",
+      "aliases": []
+    },
+    {
+      "id": "upper",
+      "label": "上管加熱",
+      "type": "heating_mode",
+      "aliases": []
+    },
+    {
+      "id": "heater",
+      "label": "發熱管",
+      "type": "component",
+      "aliases": []
+    },
+    {
+      "id": "level_two",
+      "label": "第2層",
+      "type": "position",
+      "aliases": []
+    },
+    {
+      "id": "level_three",
+      "label": "第三層",
+      "type": "position",
+      "aliases": [
+        "第3層"
+      ]
+    },
+    {
+      "id": "heat_oil_alone",
+      "label": "單獨加熱油",
+      "type": "action",
+      "aliases": []
+    },
+    {
+      "id": "stay_on",
+      "label": "Stay On",
+      "type": "operation_mode",
+      "aliases": [
+        "連續模式"
+      ]
+    },
+    {
+      "id": "manual_timer_off",
+      "label": "手動關閉定時器",
+      "type": "action",
+      "aliases": []
+    },
+    {
+      "id": "fermentation",
+      "label": "發酵功能",
+      "type": "operation_mode",
+      "aliases": [
+        "發酵"
+      ]
+    },
+    {
+      "id": "preheat_three",
+      "label": "預熱3分鐘",
+      "type": "action",
+      "aliases": []
+    },
+    {
+      "id": "thicker_crust",
+      "label": "較厚薄餅皮可能需要更長時間",
+      "type": "exception",
+      "aliases": []
+    },
+    {
+      "id": "enamel_insert",
+      "label": "後端位置正確插入",
+      "type": "action",
+      "aliases": []
+    },
+    {
+      "id": "oven",
+      "label": "NB-H3203",
+      "type": "appliance",
+      "aliases": []
+    },
+    {
+      "id": "dishwasher",
+      "label": "洗碗機清潔",
+      "type": "action",
+      "aliases": []
+    }
+  ],
+  "ambiguous_aliases": {
+    "配件": [
+      "tray",
+      "rack",
+      "rotisserie"
+    ]
+  },
+  "relations": [
+    {
+      "id": "pizza_foil",
+      "subject": "pizza",
+      "predicate": "uses_accessory",
+      "object": "foil",
+      "printed_page": "TC13",
+      "anchor": "鋪有鋁箔紙的搪瓷烤 盤",
+      "condition": "薄餅食譜，以鋁箔紙鋪搪瓷烤盤",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "pizza_tray",
+      "subject": "pizza",
+      "predicate": "uses_accessory",
+      "object": "tray",
+      "printed_page": "TC13",
+      "anchor": "鋪有鋁箔紙的搪瓷烤 盤",
+      "condition": "薄餅食譜，薄餅放於鋪鋁箔紙的搪瓷烤盤",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "pizza_heat",
+      "subject": "pizza",
+      "predicate": "heating_mode",
+      "object": "upper_lower",
+      "printed_page": "TC13",
+      "anchor": "設定上下管加熱210 ºC 預熱10 分鐘",
+      "condition": "薄餅食譜的預熱步驟，210 ºC、10 分鐘",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "pizza_level",
+      "subject": "pizza",
+      "predicate": "rack_position",
+      "object": "level_two",
+      "printed_page": "TC13",
+      "anchor": "預熱10 分鐘後，將搪瓷烤盤放置第2",
+      "continuation": "層，以210 ºC 烘焗15 分鐘",
+      "condition": "薄餅預熱後放搪瓷烤盤的位置",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "pizza_thick",
+      "subject": "pizza",
+      "predicate": "exception",
+      "object": "thicker_crust",
+      "printed_page": "TC13",
+      "anchor": "較厚的薄餅皮或需較長的烘焗時間",
+      "condition": "薄餅皮較厚時，原文為可能而非固定加時",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "whole_tray",
+      "subject": "whole_chicken",
+      "predicate": "uses_accessory",
+      "object": "tray",
+      "printed_page": "TC13",
+      "anchor": "將搪瓷烤盤放在第三層，防止油脂",
+      "continuation": "直接滴落在發熱管上",
+      "condition": "焗全雞時托盤用來承接油脂",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "whole_level",
+      "subject": "whole_chicken",
+      "predicate": "rack_position",
+      "object": "level_three",
+      "printed_page": "TC13",
+      "anchor": "將搪瓷烤盤放在第三層，防止油脂",
+      "condition": "焗全雞食譜的承油搪瓷烤盤",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "whole_heat",
+      "subject": "whole_chicken",
+      "predicate": "heating_mode",
+      "object": "upper",
+      "printed_page": "TC13",
+      "anchor": "設定上管加熱 230 ºC 烘焗 70 分鐘",
+      "condition": "焗全雞食譜，230 ºC、70 分鐘",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "foil_heater",
+      "subject": "foil",
+      "predicate": "avoid_contact",
+      "object": "heater",
+      "printed_page": "TC19",
+      "anchor": "在琺瑯質烤盤上鋪上鋁箔紙時，應避免鋁箔紙接觸發熱管",
+      "condition": "在琺瑯質烤盤上鋪鋁箔紙時",
+      "polarity": "negative",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "tray_oil",
+      "subject": "tray",
+      "predicate": "prohibit_action",
+      "object": "heat_oil_alone",
+      "printed_page": "TC5",
+      "anchor": "請勿單獨將油放入搪瓷烤盤內加熱",
+      "condition": "單獨在搪瓷烤盤內加熱油",
+      "polarity": "negative",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "tray_insert",
+      "subject": "tray",
+      "predicate": "operation_step",
+      "object": "enamel_insert",
+      "printed_page": "TC19",
+      "anchor": "請確保後端位置正確插入",
+      "condition": "把搪瓷烤盤放入電焗爐時",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "stay_off",
+      "subject": "stay_on",
+      "predicate": "operation_step",
+      "object": "manual_timer_off",
+      "printed_page": "TC9",
+      "anchor": "由於時間旋鈕無法自動 調節，烘烤完畢後需手 動關閉定時器",
+      "condition": "選擇 Stay On 連續模式時，烘烤完畢",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "ferment_preheat",
+      "subject": "fermentation",
+      "predicate": "operation_step",
+      "object": "preheat_three",
+      "printed_page": "TC19",
+      "anchor": "選擇發酵功能並預熱3 分鐘，再將麵團放入電焗爐",
+      "condition": "選擇發酵功能，放麵團前",
+      "polarity": "affirmed",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    },
+    {
+      "id": "oven_dishwasher",
+      "subject": "oven",
+      "predicate": "prohibit_action",
+      "object": "dishwasher",
+      "printed_page": "TC20",
+      "anchor": "請勿使用洗碗機清潔本產品的所有部件",
+      "condition": "清潔本產品所有部件",
+      "polarity": "negative",
+      "method": "manual",
+      "review_status": "source_reviewed",
+      "assertion": "explicit"
+    }
+  ]
+}
