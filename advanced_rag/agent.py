@@ -207,7 +207,7 @@ change the terms or stop. Choose another source when a tool fails. When document
 conflict or refer to different possible entities, ask what version or entity applies."""
 
 
-def plan_turn(model, question, turns, initial_k, vision_enabled=False):
+def plan_turn(model, question, turns, initial_k, vision_enabled=False, image_candidates=()):
     # A schema-constrained model decision avoids malformed native tool envelopes.
     messages = [
         {'role': 'system', 'content': PLAN_PROMPT},
@@ -220,17 +220,26 @@ def plan_turn(model, question, turns, initial_k, vision_enabled=False):
         messages[0]['content'] = messages[0]['content'].replace(
             'If a question asks\nfor image detail that cannot be inferred from cited text, finish with unsupported.',
             'If a question asks for a pixel detail, inspect a relevant page or report why it is unavailable.')
-        actions.add('inspect_image')
-        response_schema = {**PLAN_SCHEMA, 'properties': {
-            **PLAN_SCHEMA['properties'],
-            'action': {'type': 'string', 'enum': sorted(actions | {'finish'})},
-            'image_id': {'type': 'string'}, 'question': {'type': 'string'},
-        }}
-        messages[0]['content'] += (
-            ' When text misses a pixel detail, choose inspect_image with a returned '
-            'page_image.image_id and a narrowly specified visual question. '
-            'Cite observations only after inspection succeeds. A page marker is not '
-            'an observation. Skip inspection when the answer is fully in text.')
+        candidates = {page['image_id']: page for page in image_candidates}
+        if candidates:
+            actions.add('inspect_image')
+            inspection_schema = {
+                'type': 'object',
+                'properties': {'action': {'type': 'string', 'enum': ['inspect_image']},
+                               'image_id': {'type': 'string', 'enum': list(candidates)},
+                               'question': {'type': 'string', 'minLength': 1, 'maxLength': 1500}},
+                'required': ['action', 'image_id', 'question'],
+                'additionalProperties': False,
+            }
+            response_schema = {'anyOf': [PLAN_SCHEMA, inspection_schema]}
+            messages[-1]['content'] += ('\nAllowed image candidates:\n' +
+                                        json.dumps(list(candidates.values()), ensure_ascii=False))
+            messages[0]['content'] += (
+                ' For pixel-only gaps, inspect_image takes exactly image_id (copy an allowed ID) '
+                'and question (one specific visual question). Never include query or section. '
+                'Cite only successful observations. Skip inspection when all facts are in text.')
+        else:
+            messages[0]['content'] += ' Retrieve text before requesting any image.'
     if not turns:
         messages[-1]['content'] += ('No excerpts have been retrieved. Search first with '
                                     f'identifying terms. The first search may return at most {initial_k}.')

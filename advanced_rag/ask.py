@@ -26,6 +26,7 @@ def runtime_arguments(parser):
     parser.add_argument('--vision-model')
     parser.add_argument('--vision-timeout', type=float, default=30)
     parser.add_argument('--vision-context-tokens', type=int, default=4096)
+    parser.add_argument('--vision-format', choices=['schema', 'free'], default='schema')
     parser.add_argument('--max-inspections', type=int, default=2)
     parser.add_argument('--max-image-bytes', type=int, default=4000000)
     parser.add_argument('--max-image-pixels', type=int, default=2000000)
@@ -138,7 +139,7 @@ class Runtime:
             if use_vision:
                 inspector = ImageInspector(self.assets, a.endpoint, a.vision_model,
                                            a.vision_timeout, a.max_image_bytes,
-                                           a.max_image_pixels, deadline, a.vision_context_tokens)
+                                           a.max_image_pixels, deadline, a.vision_context_tokens, a.vision_format)
             page_tools = PageTools(self.tools, self.assets, inspector, a.max_inspections, deadline)
             result = run_reliable(question, page_tools, model, checker_chat, answerer,
                                   a.max_steps, a.max_tool_calls, a.total_context_chars,
@@ -172,6 +173,7 @@ class Runtime:
                 vision_digest=self.vision_digest if inspector else None,
                 source_sha256=self.assets.source_sha256 if self.assets else None,
                 vision_timeout_seconds=a.vision_timeout, vision_context_tokens=a.vision_context_tokens,
+                vision_format=a.vision_format if inspector else None,
                 max_inspections=a.max_inspections,
                 max_image_bytes=a.max_image_bytes, max_image_pixels=a.max_image_pixels)
             result['stats']['image_tool_calls'] = page_tools.inspection_calls
