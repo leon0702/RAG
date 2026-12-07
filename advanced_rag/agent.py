@@ -72,7 +72,7 @@ class DocumentTools:
                    'Use the exact source returned by search; no file paths are opened by this tool.',
                    {'source': {'type': 'string'}, 'section': {'type': 'string'}}, ['source', 'section'])]
 
-    def rank(self, query, width, method='hybrid'):
+    def rank(self, query, width, method='hybrid', *, apply_reranker=True):
         """Return the shared ranking before display and context budgets."""
         if method not in {'bm25', 'dense', 'hybrid'}:
             raise ValueError('Unknown retrieval method')
@@ -85,7 +85,8 @@ class DocumentTools:
             indices = ([i for i, _ in dense] if method == 'dense'
                        else rrf(sparse, dense, k=width))
         selected = [self.chunks[i] for i in indices]
-        return self.reranker.rank(query, selected) if self.reranker and selected else (selected, None)
+        return (self.reranker.rank(query, selected)
+                if apply_reranker and self.reranker and selected else (selected, None))
 
     def execute(self, name, arguments):
         if not isinstance(arguments, dict):

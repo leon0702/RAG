@@ -6,7 +6,7 @@ import unittest
 
 from advanced_rag.agent import DocumentTools
 from advanced_rag.core import parse_markdown
-from advanced_rag.non_agent import (direct, neighbors, prefer_unique_heading, retrieval,
+from advanced_rag.non_agent import (assemble_retrieval, direct, neighbors, prefer_unique_heading, retrieval,
                                     structured_chunks)
 
 
@@ -79,3 +79,18 @@ class NonAgentTests(unittest.TestCase):
                          (ranked, None))
         self.assertEqual(prefer_unique_heading('型號是什麼？', ranked[:2], corpus),
                          (ranked[:2], None))
+
+
+    def test_rerank_keeps_full_trace_and_applies_heading_last(self):
+        self.path.write_text('# PDF 1 型號\n\nModel example\n\n'
+                             '# PDF 2 規格\n\nCapacity example\n', encoding='utf8')
+        candidates = parse_markdown(self.path)
+        runtime = SimpleNamespace(chunks=candidates, assets=SimpleNamespace(link=lambda row: row),
+                                  configuration={}, setup_seconds=0, embedding_stats=None)
+        reranker = SimpleNamespace(score=lambda question, chunks: [0.1, 0.9])
+        result = assemble_retrieval(runtime, '型號？', 'hybrid', False, 1, 3000, 6500,
+                                    candidates, True, reranker, 0.1)
+        first, second = result['ranked']
+        self.assertEqual((first['original_rank'], first['rerank_rank'], first['rank']), (1, 2, 1))
+        self.assertEqual(second['rerank_score'], 0.9)
+        self.assertEqual(list(result['evidence']), [candidates[0].id])
