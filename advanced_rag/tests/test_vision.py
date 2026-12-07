@@ -70,13 +70,15 @@ class VisionTests(unittest.TestCase):
     def test_opt_in_free_format_wraps_observation_and_rejects_uncertainty(self, transport):
         self.inspector.output_format = 'free'
         transport.side_effect = [
+            observed('左邊'),
+            observed('無法辨識', 'unclear'),
             {'message': {'role': 'assistant', 'content': '左邊'}, 'done_reason': 'stop'},
-            {'message': {'role': 'assistant', 'content': '無法辨識'}, 'done_reason': 'stop'},
             {'message': {'role': 'assistant', 'content': '左邊'}, 'done_reason': 'length'},
         ]
         self.assertEqual(self.inspector.inspect_image(self.image_id, 'Which way?')['chunks'][0]['text'], '左邊')
         self.assertNotIn('format', transport.call_args.args[-1])
         self.assertEqual(self.inspector.inspect_image(self.image_id, 'Which way?')['error'], 'image_unclear')
+        self.assertEqual(self.inspector.inspect_image(self.image_id, 'Which way?')['error'], 'invalid_vision_json')
         self.assertEqual(self.inspector.inspect_image(self.image_id, 'Which way?')['error'], 'vision_output_truncated')
 
     @patch('advanced_rag.vision.ollama_json')
