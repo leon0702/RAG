@@ -1,0 +1,68 @@
+{
+  "version": "nb-h3203-non-agent-learning-v1",
+  "implementation_commit": "b5ed22928574833af49331748f0953746a0ff3db",
+  "baseline_execution_commit": "f3f60db9ad52f0ea4a0629edfc2260a881b28887",
+  "baseline_answer_code": "f99fe418e838ec85547bca858a884d9874622419",
+  "platform": "Windows x64",
+  "python": "3.9.13",
+  "dependency_lock": {
+    "file": "advanced_rag/requirements-learning.txt",
+    "sha256": "e5bd8c9f67afc101c5bb6d5712a926c3c50f1dffc97c8549176fb70841d79730"
+  },
+  "ollama": {
+    "version": "0.40.21",
+    "chat": {
+      "name": "qwen3:4b",
+      "digest": "359d7dd4bcdab3d86b87d73ac27966f4dbb9f5efdfcc75d34a8764a09474fae7"
+    },
+    "embedding": {
+      "name": "qwen3-embedding:0.6b",
+      "digest": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d"
+    },
+    "optional_vision": {
+      "name": "qwen2.5vl:3b",
+      "digest": "fb90415cde1ef08aa669ae74b082d49b158729b6db1ab183c941417d507e71a1",
+      "validated_in_this_run": false
+    }
+  },
+  "source": {
+    "edition": "NB-H3203 zh-Hant, pinned Hong Kong download",
+    "pdf_sha256": "08def0c88a2372fe167196242f530dd616136a107e4cf224c85661fcce9eeb33",
+    "markdown_sha256": "6a8a0cdea5556ef8bb92d9c87d3943aaa8a0dc478ac73bee388a3d1e42208afe",
+    "page_manifest_sha256": "aacf2ef72507ec654de95441fbb7354bcdb11ad311548e6b7cefedf313099033",
+    "graph": {
+      "file": "advanced_rag/examples/nb-h3203-relations.json",
+      "sha256": "ba6e8edcd8258e0fa91098afd6884f3be4efedd2c933fc9c19607ad8dd222610",
+      "used_in_answer_validation": false
+    }
+  },
+  "settings": {
+    "layout": "structured",
+    "retrieval": "hybrid_rrf",
+    "rrf_k": 60,
+    "route_width": 40,
+    "fused_width": 40,
+    "final_k": 5,
+    "heading_priority": true,
+    "adjacent_expansion": false,
+    "bge": false,
+    "source_chars": 3000,
+    "serialized_context_estimate_units": 6500,
+    "embedding_tokens": 4096,
+    "chat_context_tokens": 8192,
+    "max_output_tokens": 1024,
+    "temperature": 0,
+    "think": false,
+    "timeout_seconds": 30,
+    "answer_protocol": "source_excerpts",
+    "question_split": "question-mark-or-line-break; maximum 8 parts"
+  },
+  "evaluation": {
+    "fixture": "advanced_rag/examples/nb-h3203-learning-variants.json",
+    "fixture_sha256": "e37108f2a618033c0c0be08feb732a1fc1bf53768b27cca4973fae5a1e6916e5",
+    "trace_dir": "advanced_rag/.runtime/lab/learning-freeze/",
+    "judging": "implementation-assistant; development only"
+  },
+  "launch": "advanced_rag/.venv/Scripts/python.exe -m advanced_rag.launch_lab --port 8509",
+  "browser": "http://127.0.0.1:8509"
+}

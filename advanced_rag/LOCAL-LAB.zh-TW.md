@@ -63,3 +63,5 @@ Windows、Python 3.9.13、Streamlit 1.50.0。使用既有 Chrome 及 Playwright 
 候選寬度與標題提升比較見 [檢索分層對照](LOCAL-LAB-RETRIEVAL.zh-TW.md)。
 
 固定證據重播與直接回答合約見 [回答可靠性驗證](LOCAL-LAB-ANSWERS.zh-TW.md)。
+
+固定的 NB-H3203 非 Agent 學習版見 [啟動與問法驗證](LOCAL-LAB-LEARNING.zh-TW.md)。

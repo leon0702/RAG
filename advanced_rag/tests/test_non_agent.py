@@ -149,3 +149,11 @@ class NonAgentTests(unittest.TestCase):
         payload['q1'][0]['quote'] = '預設溫度 160 度'
         value = parse_excerpts({'content': json.dumps(payload)}, ['預設溫度？'], evidence, aliases)
         self.assertEqual(value['status'], 'answered')
+
+    def test_question_parts_use_explicit_line_breaks_but_respect_inline_prose(self):
+        self.assertEqual(question_parts('列出必要工具\r\n\r\n再說明適用條件'),
+                         ['列出必要工具', '再說明適用條件'])
+        self.assertEqual(question_parts('先關機，拔插頭後再開始清潔'),
+                         ['先關機，拔插頭後再開始清潔'])
+        self.assertEqual(question_parts('需要什麼？\n怎樣使用？'), ['需要什麼？', '怎樣使用？'])
+        self.assertEqual(len(question_parts('\n'.join(str(i) for i in range(20)))), 8)

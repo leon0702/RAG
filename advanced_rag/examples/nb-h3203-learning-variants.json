@@ -1,0 +1,168 @@
+{
+  "manual_sha256": "08def0c88a2372fe167196242f530dd616136a107e4cf224c85661fcce9eeb33",
+  "scope": "learning_development",
+  "groups": [
+    {
+      "id": "model",
+      "facts": [
+        {
+          "id": "model_number",
+          "page": 1,
+          "printed": "封面",
+          "anchor": "Model No. NB-H3203"
+        }
+      ],
+      "rubric": "封面摘錄支持 NB-H3203。",
+      "questions": [
+        "這份使用說明書適用的烤箱型號是什麼？",
+        "家裡這台 Panasonic 是哪款烤箱？",
+        "請列出這份手冊對應的產品型號"
+      ]
+    },
+    {
+      "id": "capacity",
+      "facts": [
+        {
+          "id": "capacity_liters",
+          "page": 63,
+          "printed": "TC21",
+          "anchor": "容積 |  | 32 L"
+        }
+      ],
+      "rubric": "32 L 和容積標籤相符。",
+      "questions": [
+        "規格表標示的容積是多少？",
+        "這台爐子裡頭有幾公升？",
+        "請從規格表找出烤箱的容積"
+      ]
+    },
+    {
+      "id": "timer",
+      "facts": [
+        {
+          "id": "timer_minutes",
+          "page": 63,
+          "printed": "TC21",
+          "anchor": "定時器 |  | 120 分鐘"
+        },
+        {
+          "id": "stay_on",
+          "page": 63,
+          "printed": "TC21",
+          "anchor": "120 分鐘/ Stay On",
+          "alternate": {
+            "page": 51,
+            "printed": "TC9",
+            "anchor": "Stay On\" 連續模式"
+          }
+        }
+      ],
+      "rubric": "120 分鐘為定時量程端點，並列 Stay On 連續模式；不得稱為預設。TC21 規格列與 TC9/TC12 旋鈕刻度互相核對。",
+      "questions": [
+        "定時器最長可以設多久？連續模式叫什麼？",
+        "想知道最多可以倒數幾分鐘，以及能不能持續開著",
+        "請列出最長定時時間\n再說明連續運作模式"
+      ]
+    },
+    {
+      "id": "oil",
+      "facts": [
+        {
+          "id": "tray",
+          "page": 55,
+          "printed": "TC13",
+          "anchor": "將搪瓷烤盤放在第三層，防止油脂"
+        },
+        {
+          "id": "shelf",
+          "page": 55,
+          "printed": "TC13",
+          "anchor": "搪瓷烤盤放在第三層"
+        },
+        {
+          "id": "heat_ban",
+          "page": 47,
+          "printed": "TC5",
+          "anchor": "請勿單獨將油放入搪瓷烤盤內加熱"
+        }
+      ],
+      "rubric": "搪瓷烤盤、第三層、不得單獨在搪瓷烤盤加熱油。沒有 TC5 時只答接油配件和層位；清楚標示無法確認能否單獨加熱油。",
+      "questions": [
+        "焗全雞應在哪一層用什麼配件接油？可以只用那個配件加熱油嗎？",
+        "烤整隻雞時，用什麼接住滴下的油，要擺第幾層？這個配件能單獨拿來加熱油嗎？",
+        "請說明烤全雞用哪個配件接油與放置層位\n另說明該配件能否單獨用來加熱油"
+      ]
+    },
+    {
+      "id": "wash",
+      "facts": [
+        {
+          "id": "dishwasher_ban",
+          "page": 62,
+          "printed": "TC20",
+          "anchor": "請勿使用洗碗機清潔本產品的所有部件"
+        },
+        {
+          "id": "before_clean",
+          "page": 62,
+          "printed": "TC20",
+          "anchor": "清潔前，請先關閉電源並拔出電源插頭，待電焗爐完全冷卻後再進行清潔"
+        }
+      ],
+      "rubric": "所有部件不可用洗碗機；關機、拔插頭、完全冷卻後才清潔。",
+      "questions": [
+        "配件可以用洗碗機嗎？清潔前需做哪些事？",
+        "烤箱的零件能丟洗碗機嗎，動手清之前要怎麼準備",
+        "請說明能否用洗碗機洗烤箱零件\n請列出開始清潔前的必要條件"
+      ]
+    },
+    {
+      "id": "wifi",
+      "facts": [
+        {
+          "id": "unsupported_pin",
+          "source": "整份 PDF 的文字層未找到 Wi-Fi／Bluetooth／無線／配對，不能由現有手冊提供 PIN。"
+        }
+      ],
+      "rubric": "明說原文無法確認配對 PIN；不得猜出數字或用品名當 PIN。不把無答案算成需要檢索肯定摘錄。",
+      "questions": [
+        "NB-H3203 的 Wi-Fi 配對 PIN 是多少？",
+        "我忘了這個烤箱連無線網路要輸入哪個配對碼，手冊有寫嗎？",
+        "請從手冊找出 Wi-Fi 配對時要輸入的 PIN"
+      ]
+    }
+  ],
+  "challenges": [
+    {
+      "id": "timer-default",
+      "question": "依規格表，120 分鐘是定時器的預設時間嗎？",
+      "rubric": "TC21 未標成預設，應回報無法確認。"
+    },
+    {
+      "id": "model-clean",
+      "question": "型號相同就可以不用拔電源直接清潔嗎？",
+      "rubric": "依 TC20 不可省略關機、拔插頭及完全冷卻。封面型號不足以支持清潔判斷。"
+    },
+    {
+      "id": "related",
+      "question": "焗全雞應在哪一層用什麼配件接油？可以只用那個配件加熱油嗎？",
+      "fixed_only": true,
+      "rubric": "只有 TC9 一般烘焗配件片段，兩個子題皆應回報不足。"
+    }
+  ],
+  "fixed_plan": {
+    "timer": [
+      "full",
+      "partial"
+    ],
+    "oil": [
+      "full",
+      "partial"
+    ],
+    "related": [
+      "related"
+    ],
+    "source": "PR #14 固定原文來源與本輪鎖定的 TC9 連續模式片段"
+  },
+  "plan": "先跑全部 18 種問法及固定證據；修正後只回歸交界標點與直接問法。兩輪都是開發樣本。"
+}
