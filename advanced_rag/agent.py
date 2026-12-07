@@ -72,6 +72,21 @@ class DocumentTools:
                    'Use the exact source returned by search; no file paths are opened by this tool.',
                    {'source': {'type': 'string'}, 'section': {'type': 'string'}}, ['source', 'section'])]
 
+    def rank(self, query, width, method='hybrid'):
+        """Return the shared ranking before display and context budgets."""
+        if method not in {'bm25', 'dense', 'hybrid'}:
+            raise ValueError('Unknown retrieval method')
+        sparse = bm25(query, self.chunks, width) if method != 'dense' else []
+        indices = [i for i, _ in sparse]
+        if method == 'dense' and self.backend is None:
+            raise ValueError('Dense retrieval requires embeddings')
+        if method != 'bm25' and self.backend and self.chunks:
+            dense = cosine_rank(self.backend.encode_query(query), self.vectors, width)
+            indices = ([i for i, _ in dense] if method == 'dense'
+                       else rrf(sparse, dense, k=width))
+        selected = [self.chunks[i] for i in indices]
+        return self.reranker.rank(query, selected) if self.reranker and selected else (selected, None)
+
     def execute(self, name, arguments):
         if not isinstance(arguments, dict):
             raise ValueError('Tool arguments must be an object')
@@ -85,14 +100,7 @@ class DocumentTools:
             if type(k) is not int or not 1 <= k <= 10:
                 raise ValueError('k must be an integer in 1..10')
             width = max(20, k)
-            ranked = bm25(query, self.chunks, width)
-            indices = [i for i, _ in ranked]
-            if self.backend and self.chunks:
-                dense = cosine_rank(self.backend.encode_query(query), self.vectors, width)
-                indices = rrf(ranked, dense, k=width)
-            selected = [self.chunks[i] for i in indices]
-            if self.reranker and selected:
-                selected, ranking = self.reranker.rank(query, selected)
+            selected, ranking = self.rank(query, width)
             selected = selected[:k]
         elif name == 'read_section':
             if set(arguments) != {'source', 'section'} or any(not isinstance(v, str) or not v.strip()
@@ -137,7 +145,7 @@ class OllamaChat:
         self.metrics = []
         self.deadline = None
 
-    def chat(self, messages, tools, response_format=None):
+    def chat(self, messages, tools, response_format=None, *, allow_length=False):
         options = {'format': response_format} if response_format else {}
         body = json.dumps({**options, 'model': self.model, 'messages': messages, 'tools': tools,
                            'stream': False, 'think': False,
@@ -149,7 +157,7 @@ class OllamaChat:
             data = json.load(response)
         self.metrics.append({key: data.get(key) for key in (
             'prompt_eval_count', 'eval_count', 'total_duration', 'load_duration', 'done_reason')})
-        if data.get('done_reason') == 'length':
+        if data.get('done_reason') == 'length' and not allow_length:
             raise ValueError('Model output token budget exhausted')
         message = data.get('message')
         if not isinstance(message, dict) or message.get('role') != 'assistant':

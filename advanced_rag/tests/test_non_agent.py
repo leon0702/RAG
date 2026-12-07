@@ -1,0 +1,65 @@
+import json
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+import unittest
+
+from advanced_rag.agent import DocumentTools
+from advanced_rag.core import parse_markdown
+from advanced_rag.non_agent import direct, neighbors, retrieval, structured_chunks
+
+
+class NonAgentTests(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / 'test.md'
+        self.path.write_text('# TC13 PDF 55 食譜\n\n薄餅\n\n料理方法 1. 烘焗。\n\n'
+                             '焗全雞\n\n料理方法 1. 使用烤叉。\n\n'
+                             '![TC13](p55.png)\n\n# TC14 PDF 56\n\n其他。\n', encoding='utf8')
+        self.chunks = list(structured_chunks(self.path, len, 800))
+
+    def test_recipe_boundaries_and_source(self):
+        self.assertEqual(len(self.chunks), 3)
+        self.assertIn('薄餅', self.chunks[0].section)
+        self.assertNotIn('焗全雞', self.chunks[0].text)
+        lines = self.path.read_text(encoding='utf8').splitlines()
+        self.assertEqual(self.chunks[0].text, '\n'.join(
+            lines[self.chunks[0].line_start - 1:self.chunks[0].line_end]))
+        self.assertEqual(neighbors(self.chunks[0], self.chunks), [])
+
+    def test_unresolved_recipe_order_does_not_expand(self):
+        self.path.write_text('# TC15 PDF 57 食譜\n\n焗蝦\n\n料理方法 1. 烘焗。\n\n'
+                             '烤薯條\n\n材料 蝦\n\n料理方法 1. 炸。\n', encoding='utf8')
+        chunks = list(structured_chunks(self.path, len, 800))
+        self.assertTrue(all('unresolved_recipe_order' in c.warnings for c in chunks))
+        self.assertEqual(neighbors(chunks[0], chunks), [])
+
+    def test_budget_trace_keeps_pre_budget_candidates(self):
+        chunks = parse_markdown(self.path)
+        runtime = SimpleNamespace(chunks=chunks, tools=DocumentTools(chunks),
+                                  assets=SimpleNamespace(link=lambda row: row),
+                                  configuration={}, setup_seconds=0, embedding_stats=None)
+        row = retrieval(runtime, '薄餅', 'bm25', True, 3, 1, 3000)
+        self.assertTrue(row['ranked'])
+        self.assertTrue(row['expanded'])
+        self.assertTrue(row['omitted_by_budget'])
+        self.assertFalse(row['evidence'])
+
+    def test_citation_must_have_been_sent(self):
+        class FakeChat:
+            metrics = [{'done_reason': 'stop'}]
+
+            def chat(self, messages, tools, **kwargs):
+                if tools:
+                    raise AssertionError('A direct answer must not declare tools')
+                return {'content': json.dumps({'status': 'answered', 'answer': '答案',
+                                               'citations': ['E999']})}
+
+        chunk = self.chunks[0]
+        runtime = SimpleNamespace(chat=lambda _: FakeChat(), args=SimpleNamespace(chat_model='fake'))
+        row = {'question': '薄餅？', 'evidence': {chunk.id: vars(chunk)}}
+        direct(runtime, row)
+        self.assertEqual(row['status'], 'invalid_model_output')
+        self.assertEqual(row['semantic_review'], 'not_run')
+        self.assertIn('E999', row['raw_reply']['content'])
