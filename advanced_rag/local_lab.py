@@ -293,8 +293,11 @@ def search_page(args, assets, layout, comparison=False):
             st.text(row['answer'])
         else:
             st.error(f"回答狀態　{row['status']} · {safe_trace(row.get('error', ''), args)}")
-        st.caption(f"{row['status']} · {row['answer_seconds']:.2f} s · "
-                   '引用 ID 檢查只確認該片段已提供給模型，語意支持度尚待核對。')
+        state = {'answered': '有原文摘錄', 'partial_answer': '部分回答',
+                 'insufficient_evidence': '原文不足'}.get(row['status'], row['status'])
+        st.caption(f"{state} · {row['answer_seconds']:.2f} s")
+        if row.get('citations'):
+            st.caption('回答摘錄已核對出自送入的原文，完整性與語意支持度仍需核對。')
         with st.expander('查看引用原文'):
             for chunk in row.get('citations', []):
                 excerpt(chunk)

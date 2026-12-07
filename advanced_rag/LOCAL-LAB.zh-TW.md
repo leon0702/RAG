@@ -61,3 +61,5 @@ Windows、Python 3.9.13、Streamlit 1.50.0。使用既有 Chrome 及 Playwright 
 本機 BGE 重排安裝與答案可靠性結果見 [重排對照與診斷](LOCAL-LAB-RERANK.zh-TW.md)。
 
 候選寬度與標題提升比較見 [檢索分層對照](LOCAL-LAB-RETRIEVAL.zh-TW.md)。
+
+固定證據重播與直接回答合約見 [回答可靠性驗證](LOCAL-LAB-ANSWERS.zh-TW.md)。
