@@ -7,7 +7,8 @@ from pathlib import Path
 import re
 from time import perf_counter
 
-from .agent import FINAL_SCHEMA, answer_messages, parse_final, visible_chunk
+from .agent import visible_chunk
+from .evidence_answer import excerpt_messages, excerpt_schema, parse_excerpts, question_parts
 from .ask import Runtime, runtime_arguments
 from .core import digest, parse_markdown
 from .graph_store import RelationStore, source_chunks
@@ -196,42 +197,24 @@ def assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
     }
 
 
-def direct(runtime, row, *, evidence_guard=True):
+def direct(runtime, row):
+    """Select exhibited source quotes, without Agent or free-form synthesis."""
     row['semantic_review'] = 'not_run'
     evidence = row['evidence']
     if not evidence:
         return
-    question = row['question']
+    parts = question_parts(row['question'])
     aliases = {key: f'E{i}' for i, key in enumerate(evidence, 1)}
-    messages = answer_messages(question, evidence, aliases, [])
-    messages[0]['content'] += (
-        ' Treat section headers, source filenames and page labels as locator metadata. '
-        'Only the excerpt text can establish a model number or other product facts. '
-        'If a fact is missing, do not speculate about what a metadata label denotes.')
-    if evidence_guard:
-        messages[0]['content'] += (
-            ' Assess each requested operation or condition separately. A description of how '
-            'a part is used in one task does not establish permission for a different task. '
-            'If an excerpt does not establish whether an operation is allowed, explicitly say '
-            'that the provided evidence does not establish it. Do not offer alternative methods '
-            'as a substitute for missing evidence. Retain explicit prohibitions and conditions. '
-            'Use partial_answer when you can support only part of the question.')
-        messages[-1]['content'] += (
-            '\nAnswer each subquestion separately. For a yes/no question about permitted use, '
-            'look for an excerpt that directly supports permission or prohibition for that use. '
-            'If neither is present, answer that subquestion with 無法從提供的原文確認 '
-            '(or the equivalent in the user language), without inferring a yes or no.')
+    messages = excerpt_messages(parts, evidence, aliases)
     model = runtime.chat(runtime.args.chat_model)
-    row.update(messages=messages, evidence_aliases=aliases)
+    row.update(messages=messages, evidence_aliases=aliases, answer_protocol='source_excerpts')
     try:
-        reply = model.chat(messages, [], response_format=FINAL_SCHEMA, allow_length=True)
+        reply = model.chat(messages, [], response_format=excerpt_schema(len(parts)), allow_length=True)
         row['raw_reply'] = reply
         if model.metrics[-1]['done_reason'] == 'length':
             row.update(status='budget_exhausted', error='model_output_token_budget')
             return
-        status, answer, citations = parse_final(reply, evidence, aliases)
-        row.update(status=status, answer=answer, citations=[evidence[c] for c in citations],
-                   citation_validation='shown_chunks_only')
+        row.update(parse_excerpts(reply, parts, evidence, aliases))
     except OSError as exc:
         row.update(status='execution_error', error=str(exc))
     except (ValueError, KeyError, TypeError) as exc:

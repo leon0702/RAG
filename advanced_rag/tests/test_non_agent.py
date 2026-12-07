@@ -6,6 +6,7 @@ import unittest
 
 from advanced_rag.agent import DocumentTools
 from advanced_rag.core import parse_markdown
+from advanced_rag.evidence_answer import parse_excerpts, question_parts
 from advanced_rag.non_agent import (assemble_retrieval, candidate_pool, direct, neighbors, prefer_unique_heading, retrieval,
                                     structured_chunks)
 
@@ -54,8 +55,7 @@ class NonAgentTests(unittest.TestCase):
             def chat(self, messages, tools, **kwargs):
                 if tools:
                     raise AssertionError('A direct answer must not declare tools')
-                return {'content': json.dumps({'status': 'answered', 'answer': '答案',
-                                               'citations': ['E999']})}
+                return {'content': json.dumps({'q1': [{'citation': 'E999', 'quote': '烘焗'}]})}
 
         chunk = self.chunks[0]
         runtime = SimpleNamespace(chat=lambda _: FakeChat(), args=SimpleNamespace(chat_model='fake'))
@@ -117,3 +117,35 @@ class NonAgentTests(unittest.TestCase):
         self.assertEqual(tools.rank('common', 20)[0], candidate_pool(runtime, 'common', 'hybrid', 20)[0])
         with self.assertRaises(ValueError):
             candidate_pool(runtime, 'common', 'hybrid', 81)
+
+
+    def test_supported_part_is_retained_when_other_question_is_unanswered(self):
+        parts = question_parts('配件放哪裡？可以作其他用途嗎？')
+        evidence = {'chunk': {'kind': 'text', 'text': '把配件放在第三 層。'}}
+        payload = {'q1': [{'citation': 'E1', 'quote': '放在第三層'}], 'q2': []}
+        result = parse_excerpts({'content': json.dumps(payload)}, parts, evidence, {'chunk': 'E1'})
+        self.assertEqual(result['status'], 'partial_answer')
+        self.assertIn('放在第三 層', result['answer'])
+        self.assertIn('可以作其他用途嗎？\n無法從提供的原文確認。', result['answer'])
+        self.assertEqual(result['citations'], [evidence['chunk']])
+
+    def test_invented_table_label_cannot_be_returned_as_source_quote(self):
+        evidence = {'chunk': {'kind': 'table', 'text': '定時器 | 120 分鐘 / Stay On'}}
+        payload = {'q1': [{'citation': 'E1', 'quote': '預設時間為120分鐘'}]}
+        with self.assertRaisesRegex(ValueError, 'verbatim'):
+            parse_excerpts({'content': json.dumps(payload)}, ['規格是什麼？'], evidence, {'chunk': 'E1'})
+
+
+    def test_explicit_default_request_requires_source_label(self):
+        text = '時間 120 分鐘。預設溫度 160 度。'
+        evidence = {'chunk': {'kind': 'text', 'text': text}}
+        aliases = {'chunk': 'E1'}
+        question = ['120 分鐘是預設時間嗎？']
+        payload = {'q1': [{'citation': 'E1', 'quote': '時間 120 分鐘'}]}
+        value = parse_excerpts({'content': json.dumps(payload)}, question, evidence, aliases)
+        self.assertEqual(value['status'], 'insufficient_evidence')
+        self.assertEqual(value['answer_parts'][0]['withheld_reason'], 'default_property_not_explicit')
+        self.assertFalse(value['citations'])
+        payload['q1'][0]['quote'] = '預設溫度 160 度'
+        value = parse_excerpts({'content': json.dumps(payload)}, ['預設溫度？'], evidence, aliases)
+        self.assertEqual(value['status'], 'answered')
