@@ -58,7 +58,7 @@ def runtime_arguments(parser):
 
 
 class Runtime:
-    def __init__(self, args, paths):
+    def __init__(self, args, paths, chunk_parser=parse_markdown):
         started = time.perf_counter()
         self.args = a = args
         if min(a.timeout, a.chat_context_tokens, a.embedding_tokens, a.max_steps,
@@ -94,7 +94,7 @@ class Runtime:
                                            a.document_prompt, a.query_prompt, a.embedding_tokens)
         self.chunks = []
         for path in paths:
-            self.chunks.extend(parse_markdown(path, backend.count_tokens if backend else len,
+            self.chunks.extend(chunk_parser(path, backend.count_tokens if backend else len,
                                              min(800, backend.max_tokens) if backend else 800))
         vectors, self.embedding_stats = None, None
         if backend:
