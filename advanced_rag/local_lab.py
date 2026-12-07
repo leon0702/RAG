@@ -160,6 +160,9 @@ def evidence_view(row):
                '不同方法的排名各自解讀。')
     ranked, expanded, evidence, skipped = st.tabs(['候選排名', '擴展後內容', '回答輸入', '略過內容'])
     with ranked:
+        match = row.get('heading_match')
+        if match and match['original_rank'] > 1:
+            st.caption(f"唯一章節標題「{match['heading']}」與問題吻合，由原排名 {match['original_rank']} 提到第一。")
         for chunk in row['ranked']:
             with st.expander(f"#{chunk['rank']} · {page_label(chunk.get('page_image'))} · {chunk['text'][:45]}"):
                 excerpt(chunk)
@@ -212,7 +215,8 @@ def search_page(args, assets, layout, comparison=False):
                 rows = {}
                 for name in METHODS if comparison else (method,):
                     try:
-                        row = retrieval(runtime, question, name.lower(), expand, k, args.context_chars, BUDGET)
+                        row = retrieval(runtime, question, name.lower(), expand, k, args.context_chars, BUDGET,
+                                        heading_priority=layout == '結構分塊')
                         rows[name] = {**row, 'layout': layout, 'index_acquire_seconds': acquire}
                     except ERRORS as exc:
                         rows[name] = {'status': 'retrieval_error', 'error': safe_error(exc, args)}

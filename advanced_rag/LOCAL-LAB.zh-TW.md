@@ -55,3 +55,5 @@ Windows、Python 3.9.13、Streamlit 1.50.0。使用既有 Chrome 及 Playwright 
 | Ollama 離線 | 使用另一個本機執行個體和不可用端點。搜尋顯示修復訊息，文件預覽、平面和圖譜查詢仍可用。 |
 
 另執行 79 項單元、回歸及 Streamlit 模擬測試，含按鈕與過期狀態、固定搜尋快照和 trace 遮蔽。模型結果僅按本次手冊內容核對。完整 trace、圖片和暫存瀏覽器測試檔均留在 Git 忽略目錄。
+
+首次操作問題、前後對照與 11 題覆核見 [前端診斷報告](LOCAL-LAB-DIAGNOSIS.zh-TW.md)。
