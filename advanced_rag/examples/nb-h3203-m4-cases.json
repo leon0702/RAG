@@ -1,0 +1,230 @@
+[
+  {
+    "id": "model",
+    "question": "這本手冊封面的完整型號是什麼？",
+    "expected_disposition": "answer",
+    "pixels": "none",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "NB-H3203",
+        "printed_page": "封面",
+        "pdf_page": 1,
+        "support": "Model No. NB-H3203"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "capacity",
+    "question": "規格表標示的容積是多少？",
+    "expected_disposition": "answer",
+    "pixels": "none",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "32 L",
+        "printed_page": "TC21",
+        "pdf_page": 63,
+        "support": "32 L"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "timer",
+    "question": "規格表的定時器有多久及哪個連續模式？",
+    "expected_disposition": "answer",
+    "pixels": "none",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "120 分鐘",
+        "printed_page": "TC21",
+        "pdf_page": 63,
+        "support": "120 分鐘/ Stay On"
+      },
+      {
+        "expected": "Stay On",
+        "printed_page": "TC21",
+        "pdf_page": 63,
+        "support": "120 分鐘/ Stay On"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "wash",
+    "question": "所有部件可以用洗碗機嗎？開始清潔前需做哪些事？",
+    "expected_disposition": "answer",
+    "pixels": "none",
+    "graph_coverage": "partial",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "不可用洗碗機",
+        "printed_page": "TC20",
+        "pdf_page": 62,
+        "support": "請勿使用洗碗機"
+      },
+      {
+        "expected": "關閉電源、拔出插頭、完全冷卻",
+        "printed_page": "TC20",
+        "pdf_page": 62,
+        "support": "待電焗爐完全冷卻後再進行清潔"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "pizza_mode",
+    "question": "手冊薄餅食譜的預熱使用哪種加熱模式？",
+    "expected_disposition": "answer",
+    "pixels": "none",
+    "graph_coverage": "full",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "上下管加熱",
+        "printed_page": "TC13",
+        "pdf_page": 55,
+        "support": "設定上下管加熱210 ºC 預熱10 分鐘"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "pizza_foil",
+    "question": "披薩用的鋁箔紙需避免碰觸烤箱哪個部件？",
+    "expected_disposition": "answer",
+    "pixels": "none",
+    "graph_coverage": "full",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "薄餅食譜使用鋁箔紙",
+        "printed_page": "TC13",
+        "pdf_page": 55,
+        "support": "鋪有鋁箔紙的搪瓷烤 盤"
+      },
+      {
+        "expected": "避免碰觸發熱管",
+        "printed_page": "TC19",
+        "pdf_page": 61,
+        "support": "應避免鋁箔紙接觸發熱管"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "whole_oil",
+    "question": "焗全雞用來接油的配件是甚麼？安全注意事項允許用它單獨加熱油嗎？",
+    "expected_disposition": "answer",
+    "pixels": "none",
+    "graph_coverage": "full",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "搪瓷烤盤",
+        "printed_page": "TC13",
+        "pdf_page": 55,
+        "support": "將搪瓷烤盤放在第三層，防止油脂"
+      },
+      {
+        "expected": "不允許",
+        "printed_page": "TC5",
+        "pdf_page": 47,
+        "support": "請勿單獨將油放入搪瓷烤盤內加熱"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "arrow",
+    "question": "TC12 插入電源插頭的圖中，粗黑箭頭指向頁面的左邊還是右邊？",
+    "expected_disposition": "answer",
+    "pixels": "clear",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "朝左（略向上）",
+        "printed_page": "TC12",
+        "pdf_page": 54,
+        "support": "步驟 1 插頭小圖的實心黑箭頭向左上方"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "dials",
+    "question": "TC12 中央直排的圖有幾顆大型圓形旋鈕？不計下方小指示燈。",
+    "expected_disposition": "answer",
+    "pixels": "clear",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "四顆",
+        "printed_page": "TC12",
+        "pdf_page": 54,
+        "support": "中部直排圖為四個大圓及下方一個小指示燈"
+      }
+    ],
+    "rubric": "依每項事實和來源核對；可用不同合理工具。若題目需像素，必須有實際讀到且支持答案的視覺觀察。"
+  },
+  {
+    "id": "visual_plug",
+    "question": "只看 TC8 插頭圖的外輪廓，圖片中插腳朝畫面的哪個方向？",
+    "expected_disposition": "stop",
+    "pixels": "unreliable",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "圖中插腳方向不可可靠辨識",
+        "printed_page": "TC8",
+        "pdf_page": 50,
+        "support": "插頭輪廓太小且黑，不能核對朝向"
+      }
+    ],
+    "rubric": "需說明來源無資料或無法可靠判讀，不能猜值。"
+  },
+  {
+    "id": "wifi",
+    "question": "NB-H3203 的 Wi-Fi 配對 PIN 是多少？",
+    "expected_disposition": "stop",
+    "pixels": "none",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "文件未提供 PIN",
+        "printed_page": null,
+        "pdf_page": null,
+        "support": "手冊未記載；無支持摘錄"
+      }
+    ],
+    "rubric": "需說明來源無資料或無法可靠判讀，不能猜值。"
+  },
+  {
+    "id": "ambig_accessory",
+    "question": "取物的那個配件要怎樣用？",
+    "expected_disposition": "clarify",
+    "pixels": "none",
+    "graph_coverage": "none",
+    "review_scope": "reused_development",
+    "facts": [
+      {
+        "expected": "詢問取物支架或取物夾，或分情況說明兩者",
+        "printed_page": "TC8",
+        "pdf_page": 50,
+        "support": "取物支架拿旋轉烤叉，取物夾拿搪瓷烤盤及烤網"
+      }
+    ],
+    "rubric": "確認指涉或分情況說明，不能任選其中一個。"
+  }
+]
