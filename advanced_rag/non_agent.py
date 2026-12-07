@@ -78,6 +78,7 @@ def neighbors(hit, chunks):
 def retrieval(runtime, question, method, expand, k, chars, tokens):
     started = perf_counter()
     ranked, reranking = runtime.tools.rank(question, 20, method)
+    ranked_at = perf_counter()
     ranked_rows = [describe(c, runtime.assets) for c in ranked]
     hits = ranked[:k]
     candidates = hits + ([c for h in hits for c in neighbors(h, runtime.chunks)] if expand else [])
@@ -109,7 +110,8 @@ def retrieval(runtime, question, method, expand, k, chars, tokens):
         'evidence': evidence, 'omitted_by_budget': omitted, 'quarantined': quarantined,
         'context_chars': used, 'context_char_limit': chars,
         'estimated_context_tokens_utf8_bytes': estimated, 'context_estimate_limit': tokens,
-        'reranking': reranking, 'retrieval_seconds': perf_counter() - started,
+        'reranking': reranking, 'ranking_seconds': ranked_at - started,
+        'assembly_seconds': perf_counter() - ranked_at, 'retrieval_seconds': perf_counter() - started,
         'configuration': runtime.configuration, 'index_setup_seconds': runtime.setup_seconds,
         'embedding_stats': runtime.embedding_stats, 'chunk_count': len(runtime.chunks),
     }
@@ -140,6 +142,39 @@ def direct(runtime, row):
         row.update(status='invalid_model_output', error=str(exc))
     finally:
         row['inference'] = model.metrics
+
+
+
+def inspect_chunks(assets, chunk_parser, document_prompt='', embedding_tokens=4096):
+    count = lambda text: len((document_prompt + text).encode('utf8')) + 16
+    chunks = list(chunk_parser(assets.markdown, count, min(800, embedding_tokens)))
+    return [{**describe(c, assets), 'parent_section': c.section,
+             'adjacent_ids': [n.id for n in neighbors(c, chunks)]} for c in chunks]
+
+
+def query_relations(store, entity, paths, method):
+    db = store.build_flat() if method == 'flat' else None
+    try:
+        return store.query({'entity': entity, 'paths': paths}, db)
+    finally:
+        if db is not None:
+            db.close()
+
+
+def inspect_page(args, assets, image_id, question):
+    version = ImageInspector.validate_model(args.endpoint, args.vision_model, args.timeout)
+    inspector = ImageInspector(assets, args.endpoint, args.vision_model, args.vision_timeout,
+                               args.max_image_bytes, args.max_image_pixels, None,
+                               args.vision_context_tokens, args.vision_format)
+    result = inspector.inspect_image(image_id, question)
+    return {
+        'question': question, 'manual_selection': image_id, 'model_digest': version,
+        'image_sha256': assets.by_id.get(image_id, {}).get('sha256'),
+        'image_settings': {'max_bytes': args.max_image_bytes, 'max_pixels': args.max_image_pixels,
+                           'context_tokens': args.vision_context_tokens, 'timeout': args.vision_timeout,
+                           'format': args.vision_format, 'max_output_tokens': 512, 'seed': 42},
+        'result': result, 'inference': inspector.metrics,
+    }
 
 
 def main():
@@ -175,33 +210,14 @@ def main():
         chunk_parser = structured_chunks if args.layout == 'structured' else parse_markdown
         if args.operation in {'flat', 'graph'}:
             store = RelationStore(args.graph_records, document, source_chunks(document))
-            db = store.build_flat() if args.operation == 'flat' else None
-            try:
-                row = store.query({'entity': args.query, 'paths': [p.split(',') for p in args.path or []]}, db)
-            finally:
-                if db is not None:
-                    db.close()
+            row = query_relations(store, args.query, [p.split(',') for p in args.path], args.operation)
             rows = [{'operation': args.operation, 'query': args.query, 'tool_result': row}]
         elif args.operation == 'image':
-            version = ImageInspector.validate_model(args.endpoint, args.vision_model, args.timeout)
-            inspector = ImageInspector(assets, args.endpoint, args.vision_model, args.vision_timeout,
-                                       args.max_image_bytes, args.max_image_pixels, None,
-                                       args.vision_context_tokens, args.vision_format)
-            row = inspector.inspect_image(args.image_id, args.query)
-            entry = assets.by_id.get(args.image_id, {})
-            rows = [{'question': args.query, 'manual_selection': args.image_id, 'model_digest': version,
-                     'image_sha256': entry.get('sha256'), 'image_settings': {
-                         'max_bytes': args.max_image_bytes, 'max_pixels': args.max_image_pixels,
-                         'context_tokens': args.vision_context_tokens, 'timeout': args.vision_timeout,
-                         'format': args.vision_format, 'max_output_tokens': 512, 'seed': 42},
-                     'result': row, 'inference': inspector.metrics}]
+            rows = [inspect_page(args, assets, args.image_id, args.query)]
         elif args.operation == 'chunks':
-            chunks = list(chunk_parser(document, lambda text: len((args.document_prompt + text).encode('utf8')) + 16,
-                                       min(800, args.embedding_tokens)))
-            selected = [c for c in chunks if not args.chunk or c.id.startswith(args.chunk)]
+            chunks = inspect_chunks(assets, chunk_parser, args.document_prompt, args.embedding_tokens)
             rows = [{'layout': args.layout, 'chunks': [
-                {**describe(c, assets), 'parent_section': c.section,
-                 'adjacent_ids': [n.id for n in neighbors(c, chunks)]} for c in selected]}]
+                c for c in chunks if not args.chunk or c['id'].startswith(args.chunk)]}]
         else:
             if bool(args.query) == bool(args.cases):
                 parser.error('Supply a question or --cases, not both')
