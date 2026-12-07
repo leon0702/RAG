@@ -1,5 +1,7 @@
 # Document-aware Agentic RAG
 
+M4: [統一 CLI 與五分鐘展示](M4-GUIDE.zh-TW.md) · [端到端驗證](M4-VERIFICATION.zh-TW.md).
+
 [M2 multimodal mode](M2-GUIDE.zh-TW.md) adds controlled Ollama page inspection and a
 serial text-versus-vision evaluation protocol.
 
