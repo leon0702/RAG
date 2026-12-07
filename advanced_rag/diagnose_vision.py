@@ -106,18 +106,18 @@ def snapshot(endpoint):
     return data
 
 
-def probe(endpoint, timeout, root, row, mode, tokens):
+def probe(endpoint, timeout, root, row, mode, tokens, prompt=PROMPT):
     data = (root / row['asset']).read_bytes()
     width, height = png_dimensions(data)
     if (sha(data) != row['sha256'] or len(data) > MAX_BYTES or width * height > MAX_PIXELS):
         raise ValueError('Image hash or explicit diagnostic budget check failed')
     payload = {'model': MODEL, 'stream': False, 'options': {
         'temperature': 0, 'num_ctx': 4096, 'num_predict': tokens, 'seed': 42},
-        'messages': [{'role': 'system', 'content': PROMPT}, {
+        'messages': [{'role': 'system', 'content': prompt}, {
             'role': 'user', 'content': row['question'], 'images': [base64.b64encode(data).decode()]}]}
     if mode == 'schema':
         payload['format'] = OBSERVATION_SCHEMA
-    record = {**row, 'mode': mode, 'prompt': PROMPT, 'options': payload['options'],
+    record = {**row, 'mode': mode, 'prompt': prompt, 'options': payload['options'],
               'format': payload.get('format'), 'timeout': timeout, 'max_image_bytes': MAX_BYTES,
               'max_image_pixels': MAX_PIXELS}
     samples, stop = [], Event()

@@ -41,6 +41,40 @@ class ReliabilityTests(unittest.TestCase):
         self.assertEqual(check_review(report(pressure), self.evidence,
                          self.aliases, requirements('pressure'))['requirements'][0]['state'], 'unchecked')
 
+    def test_unquoted_locator_is_dropped_only_for_unique_exact_match(self):
+        self.evidence['vision'] = {'kind': 'visual_observation', 'text': 'Arrow points left.'}
+        self.aliases['vision'] = 'E2'
+        prior = [{**requirements('direction')[0], 'evidence_need': 'visual'}]
+        raw = report(row('direction', ids=('E1', 'E2'), quotes=('Arrow points left.',)))
+        checked = check_review(raw, self.evidence, self.aliases, prior)
+        self.assertTrue(checked['sufficient'])
+        self.assertEqual(checked['requirements'][0]['evidence_ids'], ['E2'])
+        self.assertEqual(checked['citation_repairs']['R1']['after'], ['E2'])
+
+        self.evidence['one']['text'] = 'Arrow points left.'
+        checked = check_review(raw, self.evidence, self.aliases, prior)
+        self.assertEqual(checked['validation_issues']['R1'], ['citation_quote_count_mismatch'])
+
+    def test_unknown_alias_cannot_be_repaired_away(self):
+        result = check_review(report(row('pressure', ids=('E1', 'E999'))),
+                              self.evidence, self.aliases, requirements('pressure'))
+        self.assertFalse(result['sufficient'])
+        self.assertIn('unknown_evidence_alias', result['validation_issues']['R1'])
+        self.assertFalse(result['citation_repairs'])
+
+    def test_explicit_uncertainty_cannot_support_visual_claim(self):
+        self.chunk.update(kind='visual_observation', uncertain=['Pressure is too small to read'])
+        result = check_review(report(row('pressure')), self.evidence, self.aliases,
+                              [{**requirements('pressure')[0], 'evidence_need': 'visual'}])
+        self.assertFalse(result['sufficient'])
+        self.assertIn('explicit_visual_uncertainty', result['validation_issues']['R1'])
+
+    def test_vision_alone_cannot_fill_a_text_requirement(self):
+        self.chunk['kind'] = 'visual_observation'
+        result = check_review(report(row('pressure')), self.evidence, self.aliases,
+                              [{**requirements('pressure')[0], 'evidence_need': 'text'}])
+        self.assertIn('wrong_evidence_modality', result['validation_issues']['R1'])
+
     def test_image_is_not_support(self):
         self.chunk['kind'] = 'image'
         self.assertFalse(check_review(report(row('pressure')), self.evidence,
