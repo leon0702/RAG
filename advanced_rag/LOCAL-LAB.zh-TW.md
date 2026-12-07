@@ -57,3 +57,5 @@ Windows、Python 3.9.13、Streamlit 1.50.0。使用既有 Chrome 及 Playwright 
 另執行 79 項單元、回歸及 Streamlit 模擬測試，含按鈕與過期狀態、固定搜尋快照和 trace 遮蔽。模型結果僅按本次手冊內容核對。完整 trace、圖片和暫存瀏覽器測試檔均留在 Git 忽略目錄。
 
 首次操作問題、前後對照與 11 題覆核見 [前端診斷報告](LOCAL-LAB-DIAGNOSIS.zh-TW.md)。
+
+本機 BGE 重排安裝與答案可靠性結果見 [重排對照與診斷](LOCAL-LAB-RERANK.zh-TW.md)。
