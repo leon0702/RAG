@@ -98,19 +98,30 @@ def prefer_unique_heading(question, ranked, corpus):
     }
 
 
-CANDIDATE_WIDTH = 20
+CANDIDATE_WIDTHS = (20, 40, 80)
+CANDIDATE_WIDTH = 20  # Historical fixed-pool comparison.
+DEFAULT_CANDIDATE_WIDTH = 40
+DEFAULT_HEADING_PRIORITY = True
 
 
-def retrieval(runtime, question, method, expand, k, chars, tokens, *, heading_priority=False):
+def retrieval(runtime, question, method, expand, k, chars, tokens, *, heading_priority=False,
+              candidate_width=DEFAULT_CANDIDATE_WIDTH):
     started = perf_counter()
-    ranked, _ = runtime.tools.rank(question, CANDIDATE_WIDTH, method, apply_reranker=False)
+    ranked, stages = candidate_pool(runtime, question, method, candidate_width)
     candidate_seconds = perf_counter() - started
     return assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
-                              ranked, heading_priority, runtime.tools.reranker, candidate_seconds)
+                              ranked, heading_priority, runtime.tools.reranker, candidate_seconds,
+                              stages=stages)
+
+
+def candidate_pool(runtime, question, method, width):
+    if width not in CANDIDATE_WIDTHS:
+        raise ValueError('Candidate width must be 20, 40, or 80')
+    return runtime.tools.rank_candidates(question, width, method)
 
 
 def assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
-                       candidates, heading_priority, reranker, candidate_seconds):
+                       candidates, heading_priority, reranker, candidate_seconds, *, stages=None):
     """Reuse identical candidates for a paired comparison; apply heading policy last."""
     started = perf_counter()
     ranked = list(candidates)
@@ -135,7 +146,7 @@ def assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
     hits = ranked[:k]
     candidates = hits + ([c for h in hits for c in neighbors(h, runtime.chunks)] if expand else [])
     unique = {c.id: c for c in candidates}
-    evidence, omitted, quarantined = {}, [], []
+    evidence, omissions, quarantined = {}, {}, []
     used = estimated = 0
     for c in unique.values():
         row = visible_chunk(c)
@@ -148,8 +159,13 @@ def assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
         # including serialized metadata. Ollama reports actual prompt tokens.
         cost = len(json.dumps({**{k: v for k, v in row.items() if k != 'index_text'},
                                'id': 'E000'}, ensure_ascii=False).encode('utf8')) + 2
-        if used + size > chars or estimated + cost > tokens:
-            omitted.append(c.id)
+        reasons = []
+        if used + size > chars:
+            reasons.append('正文字符上限')
+        if estimated + cost > tokens:
+            reasons.append('序列化上下文上限')
+        if reasons:
+            omissions[c.id] = reasons
             continue
         evidence[c.id] = row
         used += size
@@ -163,10 +179,14 @@ def assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
                    for i, row in enumerate(ranked_rows, 1)],
         'heading_match': heading_match,
         'expanded': [describe(c, runtime.assets) for c in unique.values()],
-        'evidence': evidence, 'omitted_by_budget': omitted, 'quarantined': quarantined,
+        'evidence': evidence, 'omitted_by_budget': list(omissions), 'budget_omissions': omissions,
+        'quarantined': quarantined,
+        'stages': stages, 'heading_priority': heading_priority,
+        'reranker_candidate_count': len(ranked) if reranker is not None else 0,
+        'reranker_input_count': len(ranked) if reranking == 'reranked' else 0,
         'context_chars': used, 'context_char_limit': chars,
         'estimated_context_tokens_utf8_bytes': estimated, 'context_estimate_limit': tokens,
-        'reranking': reranking, 'candidate_width': CANDIDATE_WIDTH,
+        'reranking': reranking, 'candidate_width': stages['route_limit'] if stages else CANDIDATE_WIDTH,
         'candidate_seconds': candidate_seconds, 'rerank_seconds': rerank_seconds,
         'reranker_load_seconds': getattr(runtime, 'reranker_load_seconds', None),
         'ranking_seconds': candidate_seconds + ranked_at - started,
@@ -261,6 +281,8 @@ def main():
     parser.add_argument('--layout', choices=['current', 'structured'], default='current')
     parser.add_argument('--method', choices=['bm25', 'dense', 'hybrid'], default='hybrid')
     parser.add_argument('--expand', action='store_true')
+    parser.add_argument('--candidate-width', type=int, choices=CANDIDATE_WIDTHS, default=DEFAULT_CANDIDATE_WIDTH)
+    parser.add_argument('--heading-priority', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--chunk')
     parser.add_argument('--image-id')
     parser.add_argument('--path', action='append')
@@ -320,7 +342,9 @@ def main():
                         raise ValueError('Question exceeds the direct-context allowance or is empty')
                     row = retrieval(runtime, question, args.method, args.expand, args.baseline_k,
                                     args.context_chars, args.context_estimate,
-                                    heading_priority=args.layout == 'structured')
+                                    heading_priority=(args.heading_priority if args.heading_priority is not None
+                                                      else DEFAULT_HEADING_PRIORITY and args.layout == 'structured'),
+                                    candidate_width=args.candidate_width)
                     if args.operation == 'answer':
                         direct(runtime, row)
                 except (OSError, ValueError) as exc:

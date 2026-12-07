@@ -72,19 +72,40 @@ class DocumentTools:
                    'Use the exact source returned by search; no file paths are opened by this tool.',
                    {'source': {'type': 'string'}, 'section': {'type': 'string'}}, ['source', 'section'])]
 
-    def rank(self, query, width, method='hybrid', *, apply_reranker=True):
-        """Return the shared ranking before display and context budgets."""
+    def rank_candidates(self, query, width, method='hybrid'):
+        """Expose both retrieval routes and their bounded fusion without reranking."""
         if method not in {'bm25', 'dense', 'hybrid'}:
             raise ValueError('Unknown retrieval method')
-        sparse = bm25(query, self.chunks, width) if method != 'dense' else []
-        indices = [i for i, _ in sparse]
         if method == 'dense' and self.backend is None:
             raise ValueError('Dense retrieval requires embeddings')
-        if method != 'bm25' and self.backend and self.chunks:
-            dense = cosine_rank(self.backend.encode_query(query), self.vectors, width)
-            indices = ([i for i, _ in dense] if method == 'dense'
-                       else rrf(sparse, dense, k=width))
+        start = time.perf_counter()
+        sparse = bm25(query, self.chunks, width) if method != 'dense' else []
+        sparse_done = time.perf_counter()
+        dense = (cosine_rank(self.backend.encode_query(query), self.vectors, width)
+                 if method != 'bm25' and self.backend and self.chunks else [])
+        dense_done = time.perf_counter()
+        if method == 'dense':
+            indices = [i for i, _ in dense]
+        elif method == 'hybrid' and self.backend and self.chunks:
+            indices = rrf(sparse, dense, k=width)
+        else:
+            indices = [i for i, _ in sparse]
         selected = [self.chunks[i] for i in indices]
+        return selected, {
+            'route_limit': width,
+            'bm25_ids': [self.chunks[i].id for i, _ in sparse],
+            'dense_ids': [self.chunks[i].id for i, _ in dense],
+            'unique_candidates': len({i for i, _ in sparse + dense}),
+            'fusion_applied': method == 'hybrid' and self.backend is not None and bool(self.chunks),
+            'fusion_limit': width if method == 'hybrid' and self.backend is not None else None,
+            'pool_count': len(selected),
+            'bm25_seconds': sparse_done - start,
+            'dense_seconds': dense_done - sparse_done,
+            'fusion_seconds': time.perf_counter() - dense_done,
+        }
+
+    def rank(self, query, width, method='hybrid', *, apply_reranker=True):
+        selected, _ = self.rank_candidates(query, width, method)
         return (self.reranker.rank(query, selected)
                 if apply_reranker and self.reranker and selected else (selected, None))
 

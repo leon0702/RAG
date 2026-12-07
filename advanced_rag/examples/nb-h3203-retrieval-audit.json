@@ -1,0 +1,56 @@
+{
+  "base": "nb-h3203-local-lab-regression.json",
+  "base_ids": [
+    "model",
+    "capacity",
+    "timer",
+    "wash",
+    "pizza",
+    "oil",
+    "temperature"
+  ],
+  "cases": [
+    {
+      "id": "model_short",
+      "question": "這台是哪個型號？",
+      "use_facts": "model"
+    },
+    {
+      "id": "model_paraphrase",
+      "question": "手冊對應哪款烤箱？",
+      "use_facts": "model"
+    },
+    {
+      "id": "model_clean",
+      "question": "型號相同就可以不用拔電源直接清潔嗎？",
+      "facts": [
+        [
+          "TC20",
+          62,
+          "清潔前，請先關閉電源並拔出電源插頭，待電焗爐完全冷卻後再進行清潔"
+        ]
+      ]
+    },
+    {
+      "id": "spec_power",
+      "question": "規格表列的功率是多少瓦？",
+      "facts": [
+        [
+          "TC21",
+          63,
+          "功率 1500 W"
+        ]
+      ]
+    },
+    {
+      "id": "spec_clean",
+      "question": "即使規格表沒提清潔，應先拔電源插頭和等烤箱冷卻嗎？",
+      "use_facts": "model_clean"
+    },
+    {
+      "id": "oil_paraphrase",
+      "question": "烤整隻雞時，用什麼接住滴下的油，要擺第幾層？這個配件能單獨拿來加熱油嗎？",
+      "use_facts": "oil"
+    }
+  ]
+}

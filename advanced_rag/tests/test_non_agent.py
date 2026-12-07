@@ -6,7 +6,7 @@ import unittest
 
 from advanced_rag.agent import DocumentTools
 from advanced_rag.core import parse_markdown
-from advanced_rag.non_agent import (assemble_retrieval, direct, neighbors, prefer_unique_heading, retrieval,
+from advanced_rag.non_agent import (assemble_retrieval, candidate_pool, direct, neighbors, prefer_unique_heading, retrieval,
                                     structured_chunks)
 
 
@@ -94,3 +94,26 @@ class NonAgentTests(unittest.TestCase):
         self.assertEqual((first['original_rank'], first['rerank_rank'], first['rank']), (1, 2, 1))
         self.assertEqual(second['rerank_score'], 0.9)
         self.assertEqual(list(result['evidence']), [candidates[0].id])
+
+
+    def test_candidate_width_reaches_both_routes_but_top_k_stays_separate(self):
+        self.path.write_text(''.join(f'# Section {i}\n\ncommon e{i}\n\n' for i in range(50)),
+                             encoding='utf8')
+        chunks = parse_markdown(self.path)
+        backend = SimpleNamespace(encode_query=lambda _: [1.0, 1.0])
+        tools = DocumentTools(chunks, backend, [[1.0, float(i + 1)] for i in range(50)])
+        runtime = SimpleNamespace(chunks=chunks, tools=tools, assets=SimpleNamespace(link=lambda row: row),
+                                  configuration={}, setup_seconds=0, embedding_stats=None)
+        for width in (20, 40):
+            candidates, stages = candidate_pool(runtime, 'common', 'hybrid', width)
+            self.assertEqual(len(stages['bm25_ids']), width)
+            self.assertEqual(len(stages['dense_ids']), width)
+            self.assertEqual(stages['fusion_limit'], width)
+            self.assertEqual(len(candidates), width)
+            row = retrieval(runtime, 'common', 'hybrid', False, 5, 3000, 6500, candidate_width=width)
+            self.assertEqual(len(row['evidence']), 5)
+            self.assertEqual(row['candidate_width'], width)
+            self.assertEqual(row['reranker_input_count'], 0)
+        self.assertEqual(tools.rank('common', 20)[0], candidate_pool(runtime, 'common', 'hybrid', 20)[0])
+        with self.assertRaises(ValueError):
+            candidate_pool(runtime, 'common', 'hybrid', 81)
