@@ -1,5 +1,7 @@
 # Document-aware Agentic RAG
 
+M4.1: [非 Agent 操作與導讀](M41-GUIDE.zh-TW.md) · [驗證結果](M41-VERIFICATION.zh-TW.md).
+
 M4: [統一 CLI 與五分鐘展示](M4-GUIDE.zh-TW.md) · [端到端驗證](M4-VERIFICATION.zh-TW.md).
 
 [M2 multimodal mode](M2-GUIDE.zh-TW.md) adds controlled Ollama page inspection and a
