@@ -207,7 +207,8 @@ change the terms or stop. Choose another source when a tool fails. When document
 conflict or refer to different possible entities, ask what version or entity applies."""
 
 
-def plan_turn(model, question, turns, initial_k, vision_enabled=False, image_candidates=()):
+def plan_turn(model, question, turns, initial_k, vision_enabled=False, image_candidates=(),
+              graph_catalog=None):
     # A schema-constrained model decision avoids malformed native tool envelopes.
     messages = [
         {'role': 'system', 'content': PLAN_PROMPT},
@@ -241,11 +242,33 @@ def plan_turn(model, question, turns, initial_k, vision_enabled=False, image_can
         else:
             messages[0]['content'] += ' Retrieve text before requesting any image.'
     if not turns:
-        messages[-1]['content'] += ('No excerpts have been retrieved. Search first with '
-                                    f'identifying terms. The first search may return at most {initial_k}.')
+        if graph_catalog:
+            messages[-1]['content'] += (
+                ' No excerpts yet. Choose the first evidence tool based on the question. '
+                f'If searching text, use identifying terms and at most {initial_k} results.')
+        else:
+            messages[-1]['content'] += ('No excerpts have been retrieved. Search first with '
+                                        f'identifying terms. The first search may return at most {initial_k}.')
         response_schema = {**INITIAL_SCHEMA, 'properties': {
             **INITIAL_SCHEMA['properties'], 'k': {'type': 'integer', 'enum': list(range(1, initial_k + 1))}
         }}
+    if graph_catalog:
+        actions.add('search_graph')
+        alternatives = response_schema.get('anyOf', [response_schema])
+        response_schema = {'anyOf': [graph_catalog['action_schema'], *alternatives]}
+        messages[0]['content'] = (
+            'Choose the most suitable available evidence tool. '
+            'For relationship requests choose search_graph when a known entity and a bounded '
+            'ordered path of predicates fit the question. Start from the requested subject, '
+            'and choose predicates that directly answer the question. Use a single edge if it '
+            'suffices. Each edge has an original source; use that evidence. '
+            'If graph coverage is missing or ambiguous, search text, '
+            'read a section or clarify. A graph miss is not proof of absence. You may use '
+            'search_graph or search_documents as your first action.\n' + messages[0]['content'])
+        messages[-1]['content'] += ('\nGraph entity IDs and names (routing metadata only):\n' +
+                                    json.dumps(graph_catalog['entities'], ensure_ascii=False))
+        messages[-1]['content'] += ('\nAvailable directed predicate IDs:\n' + json.dumps(
+            graph_catalog['action_schema']['properties']['paths']['items']['items']['enum']))
     reply = model.chat(messages, [], response_format=response_schema)
     plan = json.loads(reply['content'])
     action = plan.pop('action')
@@ -253,8 +276,9 @@ def plan_turn(model, question, turns, initial_k, vision_enabled=False, image_can
         return {'role': 'assistant', 'content': json.dumps(plan, ensure_ascii=False)}
     if action not in actions:
         raise ValueError('Invalid planner action')
-    if not turns and (action != 'search_documents' or type(plan.get('k')) is not int
-                      or not 1 <= plan['k'] <= initial_k):
+    if not turns and action != 'search_graph' and (
+            action != 'search_documents' or type(plan.get('k')) is not int
+            or not 1 <= plan['k'] <= initial_k):
         raise ValueError('Planner exceeded the initial search limit')
     return {'role': 'assistant', 'content': '', 'tool_calls': [
         {'function': {'name': action, 'arguments': plan}}]}

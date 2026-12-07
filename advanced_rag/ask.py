@@ -1,5 +1,6 @@
 """Run text RAG on explicit Markdown or text files using local Ollama."""
 import argparse
+import hashlib
 import json
 import os
 import time
@@ -11,6 +12,7 @@ from .evidence import EvidenceChecker
 from .reliability import run_reliable
 from .local_models import LocalReranker, OllamaEmbedding, ollama_json
 from .page_assets import PageAssets
+from .graph_store import RelationStore
 from .vision import ImageInspector, PageTools
 
 
@@ -23,6 +25,7 @@ def runtime_arguments(parser):
     parser.add_argument('--timeout', type=float, default=90)
     parser.add_argument('--overall-timeout', type=float, default=90)
     parser.add_argument('--page-manifest', type=Path)
+    parser.add_argument('--graph-records', type=Path, help='Reviewed relation seed for agent_m2')
     parser.add_argument('--vision-model')
     parser.add_argument('--vision-timeout', type=float, default=30)
     parser.add_argument('--vision-context-tokens', type=int, default=4096)
@@ -100,6 +103,11 @@ class Runtime:
             if not a.reranker_path.is_dir():
                 raise ValueError('--reranker-path must be an existing local model directory')
             reranker = LocalReranker(str(a.reranker_path.resolve()), a.device, a.reranker_tokens)
+        self.graph = None
+        if a.graph_records:
+            if len(paths) != 1:
+                raise ValueError('The pinned graph experiment requires one manual Markdown source')
+            self.graph = RelationStore(a.graph_records, paths[0], self.chunks)
         self.tools = DocumentTools(self.chunks, backend, vectors, a.context_chars, reranker)
         self.configuration = {
             'ollama_version': ollama_json(a.endpoint, '/api/version', a.timeout)['version'],
@@ -140,7 +148,8 @@ class Runtime:
                 inspector = ImageInspector(self.assets, a.endpoint, a.vision_model,
                                            a.vision_timeout, a.max_image_bytes,
                                            a.max_image_pixels, deadline, a.vision_context_tokens, a.vision_format)
-            page_tools = PageTools(self.tools, self.assets, inspector, a.max_inspections, deadline)
+            page_tools = PageTools(self.tools, self.assets, inspector, a.max_inspections, deadline,
+                                   graph=self.graph)
             result = run_reliable(question, page_tools, model, checker_chat, answerer,
                                   a.max_steps, a.max_tool_calls, a.total_context_chars,
                                   initial_k, deadline=deadline, vision_enabled=bool(inspector))
@@ -177,6 +186,12 @@ class Runtime:
                 max_inspections=a.max_inspections,
                 max_image_bytes=a.max_image_bytes, max_image_pixels=a.max_image_pixels)
             result['stats']['image_tool_calls'] = page_tools.inspection_calls
+            if self.graph:
+                result['configuration']['graph'] = {
+                    'relations': len(self.graph.relations), 'pdf_sha256': self.graph.source_sha256,
+                    'records_sha256': hashlib.sha256(a.graph_records.read_bytes()).hexdigest(),
+                    'method': 'adjacency_traversal',
+                }
         result['embedding_stats'] = self.embedding_stats
         result['setup_seconds'] = self.setup_seconds
         result['inference'] = {'agent_or_answer': model.metrics,
