@@ -9,8 +9,8 @@ DEFAULT_PROPERTY = re.compile(r'預設|预设|默認|默认|\bdefaults?\b', re.I
 
 
 def question_parts(question):
-    """Keep separately punctuated questions independently answerable."""
-    return [part.strip() for part in re.split(r'(?<=[?？])\s*', question.strip(), maxsplit=7)
+    """Treat question marks and explicit line breaks as subquestion boundaries."""
+    return [part.strip() for part in re.split(r'(?<=[?？])\s*|[\r\n]+', question.strip(), maxsplit=7)
             if part.strip()]
 
 

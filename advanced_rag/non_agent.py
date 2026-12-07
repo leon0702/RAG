@@ -200,10 +200,11 @@ def assemble_retrieval(runtime, question, method, expand, k, chars, tokens,
 def direct(runtime, row):
     """Select exhibited source quotes, without Agent or free-form synthesis."""
     row['semantic_review'] = 'not_run'
+    parts = question_parts(row['question'])
+    row['question_parts'] = parts
     evidence = row['evidence']
     if not evidence:
         return
-    parts = question_parts(row['question'])
     aliases = {key: f'E{i}' for i, key in enumerate(evidence, 1)}
     messages = excerpt_messages(parts, evidence, aliases)
     model = runtime.chat(runtime.args.chat_model)
