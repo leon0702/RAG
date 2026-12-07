@@ -1,5 +1,7 @@
 # Document-aware Agentic RAG
 
+本機瀏覽器介面 · [安裝、三項練習與驗證](LOCAL-LAB.zh-TW.md)
+
 M4.1: [非 Agent 操作與導讀](M41-GUIDE.zh-TW.md) · [驗證結果](M41-VERIFICATION.zh-TW.md).
 
 M4: [統一 CLI 與五分鐘展示](M4-GUIDE.zh-TW.md) · [端到端驗證](M4-VERIFICATION.zh-TW.md).
