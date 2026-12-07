@@ -3,6 +3,7 @@ import argparse
 import hashlib
 import json
 import os
+import sys
 import time
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from .local_models import LocalReranker, OllamaEmbedding, ollama_json
 from .page_assets import PageAssets
 from .graph_store import RelationStore
 from .vision import ImageInspector, PageTools
+from .session_cli import PROFILE, evaluate, new_output, profile_defaults, summarize
 
 
 def runtime_arguments(parser):
@@ -110,6 +112,13 @@ class Runtime:
             self.graph = RelationStore(a.graph_records, paths[0], self.chunks)
         self.tools = DocumentTools(self.chunks, backend, vectors, a.context_chars, reranker)
         self.configuration = {
+            'corpus': [{'source': path, 'markdown_sha256': hashlib.sha256(
+                Path(path).read_bytes()).hexdigest()} for path in paths],
+            'manual_pdf_sha256': self.assets.source_sha256 if self.assets else None,
+            'manual_edition': self.assets.edition if self.assets else None,
+            'embedding_model': a.embedding_model if backend else None,
+            'vision_configured': a.vision_model,
+            'vision_configured_digest': self.vision_digest,
             'ollama_version': ollama_json(a.endpoint, '/api/version', a.timeout)['version'],
             'chat_model': a.chat_model, 'chat_digest': versions[a.chat_model],
             'checker_model': self.checker_model, 'checker_digest': versions.get(self.checker_model),
@@ -170,6 +179,15 @@ class Runtime:
             raise ValueError(f'Unknown mode: {mode}')
         result['configuration'] = {
             **self.configuration, 'mode': mode, 'checker_enabled': bool(checker_chat),
+            'capabilities': {
+                'search_documents': 'enabled',
+                'read_section': 'enabled' if mode != 'baseline' else 'baseline_disabled',
+                'search_graph': ('enabled' if page_tools is not None and self.graph else
+                                 'not_configured' if mode != 'baseline' else 'baseline_disabled'),
+                'inspect_image': ('enabled' if inspector else
+                                  'not_configured' if mode != 'baseline' else 'baseline_disabled'),
+            },
+            'overall_timeout_seconds': a.overall_timeout if page_tools is not None else None,
             'max_steps': a.max_steps if mode != 'baseline' else 1,
             'max_tool_calls': a.max_tool_calls if mode != 'baseline' else 1,
             'baseline_k': a.baseline_k if mode == 'baseline' else None,
@@ -201,25 +219,64 @@ class Runtime:
         return result
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('input')
-    parser.add_argument('question')
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    preflight = argparse.ArgumentParser(add_help=False)
+    preflight.add_argument('--profile', choices=[PROFILE])
+    selected, _ = preflight.parse_known_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__, parents=[preflight])
+    parser.add_argument('input', nargs='?', help='Markdown, or the question with a profile')
+    parser.add_argument('question', nargs='?')
     parser.add_argument('--document', action='append', default=[], help='Additional corpus files')
-    parser.add_argument('--mode', choices=['agent', 'baseline', 'agent_m11', 'agent_m2'], default='agent')
-    parser.add_argument('--output', help='New JSON file')
+    parser.add_argument('--mode', choices=['agent', 'baseline', 'agent_m11', 'agent_m2', 'full'],
+                        default='agent')
+    parser.add_argument('--output', '--trace', dest='output', type=Path, help='New JSON or JSONL trace')
+    parser.add_argument('--evaluate', type=Path, help='Serial baseline/full comparison from case JSON')
+    parser.add_argument('--only-case', action='append', default=[], help='Limit a smoke evaluation')
+    parser.add_argument('--format', choices=['summary', 'json'])
     runtime_arguments(parser)
-    args = parser.parse_args()
-    if args.output and Path(args.output).exists():
+    parser.add_argument('--no-vision', dest='vision_model', action='store_const', const=None)
+    parser.add_argument('--no-graph', dest='graph_records', action='store_const', const=None)
+    if selected.profile:
+        parser.set_defaults(**profile_defaults())
+    args = parser.parse_args(argv)
+    if args.profile:
+        if args.question is not None:
+            parser.error('With --profile pass just the natural-language question')
+        question = args.input
+        document = args.page_manifest.parent / 'document.md'
+    else:
+        question, document = args.question, args.input
+    if not document or (not args.evaluate and not question):
+        parser.error('Provide a document and question, or use --profile with a question')
+    if args.evaluate and question:
+        parser.error('Evaluation takes questions from the case file')
+    if args.only_case and not args.evaluate:
+        parser.error('--only-case requires --evaluate')
+    mode = 'agent_m2' if args.mode == 'full' else args.mode
+    output = args.output
+    if output and output.exists():
         parser.error('Output already exists')
     try:
-        runtime = Runtime(args, [args.input, *args.document])
-        result = runtime.run(args.question, args.mode)
+        # A standalone baseline can be used even when optional Agent tools are unavailable.
+        if mode == 'baseline' and not args.evaluate:
+            args.graph_records = args.vision_model = None
+        runtime = Runtime(args, [document, *args.document])
+        if args.evaluate:
+            cases = json.loads(args.evaluate.read_text(encoding='utf8'))
+            output = output or new_output('.jsonl')
+            evaluate(runtime, cases, output, args.only_case)
+            print(f'詳細 trace　{output}')
+            return
+        result = runtime.run(question, mode)
+        if args.profile or args.format == 'summary':
+            output = output or new_output('.json')
         text = json.dumps(result, ensure_ascii=False, indent=2)
-        if args.output:
-            with open(args.output, 'x', encoding='utf-8') as stream:
+        if output:
+            with output.open('x', encoding='utf-8') as stream:
                 stream.write(text + '\n')
-        print(text)
+        style = args.format or ('summary' if args.profile else 'json')
+        print(summarize(result, output) if style == 'summary' else text)
     except (OSError, ValueError, KeyError, ImportError) as exc:
         parser.exit(2, f'execution_error: {exc}\n')
 
