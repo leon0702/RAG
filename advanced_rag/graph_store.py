@@ -103,8 +103,20 @@ class RelationStore:
 
     @property
     def catalog(self):
+        predicate = {'type': 'string', 'enum': sorted(self.predicates)}
         return {'entities': {k: row['label'] for k, row in self.entities.items()},
-                'predicates': sorted(self.predicates)}
+                'action_schema': {
+                    'type': 'object',
+                    'properties': {
+                        'action': {'type': 'string', 'enum': ['search_graph']},
+                        'entity': {'type': 'string', 'minLength': 1, 'maxLength': 100},
+                        'paths': {'type': 'array', 'minItems': 1, 'maxItems': MAX_PATHS,
+                                  'items': {'type': 'array', 'minItems': 1, 'maxItems': MAX_HOPS,
+                                            'items': predicate}},
+                        'limit': {'type': 'integer', 'minimum': 1, 'maximum': MAX_RESULTS},
+                    },
+                    'required': ['action', 'entity', 'paths'], 'additionalProperties': False,
+                }}
 
     def paths_graph(self, subject, predicates):
         def walk(node, depth):

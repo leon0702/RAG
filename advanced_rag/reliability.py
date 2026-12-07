@@ -264,10 +264,14 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
                 return conclude('tool_budget')
             if deadline is not None and time.perf_counter() >= deadline:
                 return finish('budget_exhausted', 'overall_time_budget')
-            decision = (plan_turn(planner, question, turns, initial_k, vision_enabled=True,
-                                  image_candidates=[c['page_image'] for c in evidence.values()
-                                                    if c.get('page_image')])
-                        if vision_enabled else plan_turn(planner, question, turns, initial_k))
+            plan_options = {}
+            if vision_enabled:
+                plan_options.update(vision_enabled=True, image_candidates=[
+                    c['page_image'] for c in evidence.values() if c.get('page_image')])
+            graph_catalog = getattr(tools, 'graph_catalog', None)
+            if isinstance(graph_catalog, dict):
+                plan_options['graph_catalog'] = graph_catalog
+            decision = plan_turn(planner, question, turns, initial_k, **plan_options)
             if not decision.get('tool_calls'):
                 if report.get('sufficient') or stalled or repairs or not report:
                     return conclude('planner_stop')
@@ -301,6 +305,8 @@ def run_reliable(question, tools, planner, reviewer, answerer, max_steps, max_ca
             entry = dict(step=step+1, tool=name, arguments=args, error=result.get('error'),
                          skipped_budget=result.get('skipped_budget', []), evidence_ids=[],
                          resolved=[], outcome='no_new_evidence')
+            if name == 'search_graph':
+                entry['graph_paths'] = result.get('paths', [])
             trace.append(entry)
             truncated |= bool(entry['skipped_budget'])
             if used + len(payload) > max_chars:

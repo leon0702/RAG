@@ -138,7 +138,8 @@ class ImageInspector:
 
 class PageTools:
     """Same text retriever in both modes, with optional manifested vision capability."""
-    def __init__(self, documents, assets=None, inspector=None, max_inspections=2, deadline=None):
+    def __init__(self, documents, assets=None, inspector=None, max_inspections=2, deadline=None,
+                 graph=None):
         self.documents = copy(documents)
         if isinstance(documents.backend, OllamaEmbedding):
             self.documents.backend = copy(documents.backend)
@@ -146,10 +147,17 @@ class PageTools:
         self.assets, self.inspector, self.max_inspections = assets, inspector, max_inspections
         self.inspection_calls = 0
         self.candidates = {}
+        self.graph = graph
+        self.graph_catalog = graph.catalog if graph else None
 
     def execute(self, name, arguments):
         if name != 'inspect_image':
-            result = self.documents.execute(name, arguments)
+            if name == 'search_graph':
+                if self.graph is None:
+                    return {'chunks': [], 'error': 'graph_not_enabled'}
+                result = self.graph.query(arguments)
+            else:
+                result = self.documents.execute(name, arguments)
             if self.assets:
                 result['chunks'] = [self.assets.link(chunk) for chunk in result['chunks']]
                 for chunk in result['chunks']:
