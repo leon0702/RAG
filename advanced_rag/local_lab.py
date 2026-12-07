@@ -17,7 +17,8 @@ from advanced_rag.core import parse_markdown
 from advanced_rag.graph_store import MAX_HOPS, RelationStore, source_chunks
 from advanced_rag.local_models import ollama_json
 from advanced_rag.non_agent import (
-    direct, inspect_chunks, inspect_page, query_relations, retrieval, structured_chunks,
+    CANDIDATE_WIDTHS, DEFAULT_CANDIDATE_WIDTH, DEFAULT_HEADING_PRIORITY, direct, inspect_chunks,
+    inspect_page, query_relations, retrieval, structured_chunks,
 )
 from advanced_rag.page_assets import PageAssets, sha
 from advanced_rag.session_cli import MODULE, profile_defaults
@@ -163,6 +164,18 @@ def evidence_view(row):
     cols[3].metric('入選正文', f"{row['context_chars']} 字元")
     st.caption(f"索引初次準備 {row['index_setup_seconds']:.2f} s（快取重用時為歷史值）。"
                '不同方法的排名各自解讀。')
+    stages = row.get('stages')
+    route_ranks = {}
+    if stages:
+        bm25_ids, dense_ids = stages['bm25_ids'], stages['dense_ids']
+        route_ranks = {name: {cid: i for i, cid in enumerate(seq, 1)} for name, seq in
+                       (('BM25', bm25_ids), ('Dense', dense_ids))}
+        pool = 'RRF 融合' if stages['fusion_applied'] else '單路候選'
+        st.caption(f"每路上限 {stages['route_limit']} · BM25 {len(bm25_ids)} · Dense {len(dense_ids)}"
+                   f" · 去重聯集 {stages['unique_candidates']} · {pool}保留 {stages['pool_count']}"
+                   f" · BGE 送入 {row['reranker_input_count']} · 最終 top {row['k']}")
+        st.caption(f"標題提升{'開啟' if row['heading_priority'] else '關閉'} · "
+                   '候選 → BGE（選用）→ 標題提升（選用）→ 證據組裝')
     if row.get('reranking') == 'reranked':
         st.caption(f"BGE 已重排 · {row['rerank_seconds']:.3f} s · 首次載入 {row['reranker_load_seconds']:.2f} s")
     elif row.get('reranking') == 'reranker_skipped_token_limit':
@@ -171,9 +184,16 @@ def evidence_view(row):
     with ranked:
         match = row.get('heading_match')
         if match and match['original_rank'] > 1:
-            st.caption(f"唯一章節標題「{match['heading']}」與問題吻合，由原排名 {match['original_rank']} 提到第一。")
+            st.caption(f"唯一章節標題「{match['heading']}」與問題吻合，由標題提升前第 {match['original_rank']} 名提到第一。")
         for chunk in row['ranked']:
             with st.expander(f"#{chunk['rank']} · {page_label(chunk.get('page_image'))} · {chunk['text'][:45]}"):
+                routes = ' · '.join(f'{name} #{ranks[chunk["id"]]}' for name, ranks in route_ranks.items()
+                                    if chunk['id'] in ranks)
+                if stages:
+                    score = chunk['rerank_score']
+                    suffix = f' · 分數 {score:.4f}' if score is not None else ''
+                    st.caption(f'{routes} · 候選池 #{chunk["original_rank"]} · '
+                               f'重排後 #{chunk["rerank_rank"]} · 最終 #{chunk["rank"]}{suffix}')
                 excerpt(chunk)
     with expanded:
         for chunk in row['expanded']:
@@ -188,7 +208,8 @@ def evidence_view(row):
             st.caption('沒有略過的上下文片段。')
         for chunk in row['expanded']:
             if chunk['id'] in omitted:
-                excerpt(chunk, '略過原因　整塊超出剩餘正文或序列化上下文預算')
+                reasons = row.get('budget_omissions', {}).get(chunk['id'], ['上下文預算'])
+                excerpt(chunk, '略過原因　' + '、'.join(reasons))
             elif chunk['id'] in quarantined:
                 excerpt(chunk, '略過原因　可能包含覆寫指令')
 
@@ -204,7 +225,12 @@ def search_page(args, assets, layout, comparison=False):
     method = 'Hybrid' if comparison else cols[0].selectbox('檢索方法', METHODS, index=2)
     k = cols[1].number_input('Top k', min_value=1, max_value=10, value=5, key=f'{key}-k')
     expand = cols[2].checkbox('相鄰擴展', key=f'{key}-expand')
-    rerank = st.checkbox('使用本機 BGE 重排', key=f'{key}-rerank')
+    with st.expander('進階檢索設定'):
+        width = st.selectbox('每路候選上限', CANDIDATE_WIDTHS, index=CANDIDATE_WIDTHS.index(DEFAULT_CANDIDATE_WIDTH),
+                             key=f'{key}-width')
+        heading = st.checkbox('短標題提升', value=DEFAULT_HEADING_PRIORITY and layout == '結構分塊',
+                              key=f'{key}-heading-{layout}')
+        rerank = st.checkbox('使用本機 BGE 重排', key=f'{key}-rerank')
     if rerank:
         configured = os.environ.get('RAG_RERANKER_PATH')
         if not configured or not Path(configured).is_dir():
@@ -212,7 +238,7 @@ def search_page(args, assets, layout, comparison=False):
         args.reranker_path = Path(configured) if configured else None
     valid_reranker = not rerank or bool(args.reranker_path and args.reranker_path.is_dir())
 
-    signature = (question, method, layout, k, expand, rerank, fingerprint(args.page_manifest),
+    signature = (question, method, layout, k, expand, width, heading, rerank, fingerprint(args.page_manifest),
                  fingerprint(assets.markdown), tuple(sorted(vars(args).items())), BUDGET)
     snapshot = st.session_state.get(key)
     valid = current_search(snapshot, signature)
@@ -233,7 +259,7 @@ def search_page(args, assets, layout, comparison=False):
                 for name in METHODS if comparison else (method,):
                     try:
                         row = retrieval(runtime, question, name.lower(), expand, k, args.context_chars, BUDGET,
-                                        heading_priority=layout == '結構分塊')
+                                        heading_priority=heading, candidate_width=width)
                         rows[name] = {**row, 'layout': layout, 'index_acquire_seconds': acquire}
                     except ERRORS as exc:
                         rows[name] = {'status': 'retrieval_error', 'error': safe_error(exc, args)}

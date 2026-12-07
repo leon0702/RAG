@@ -59,3 +59,5 @@ Windows、Python 3.9.13、Streamlit 1.50.0。使用既有 Chrome 及 Playwright 
 首次操作問題、前後對照與 11 題覆核見 [前端診斷報告](LOCAL-LAB-DIAGNOSIS.zh-TW.md)。
 
 本機 BGE 重排安裝與答案可靠性結果見 [重排對照與診斷](LOCAL-LAB-RERANK.zh-TW.md)。
+
+候選寬度與標題提升比較見 [檢索分層對照](LOCAL-LAB-RETRIEVAL.zh-TW.md)。
