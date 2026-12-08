@@ -1,28 +1,13 @@
 """Compare TC21 extraction and indexing using the frozen non-agent lab."""
 import argparse
-from dataclasses import replace
 import json
 from pathlib import Path
 from time import perf_counter
 
 from .ask import Runtime, runtime_arguments
-from .non_agent import direct, retrieval, structured_chunks, tc21_row_chunks
+from .non_agent import direct, retrieval, same_index_source, structured_chunks, tc21_row_chunks
 from .page_assets import PageAssets
 from .session_cli import MODULE, profile_defaults
-
-
-def same_index_source(parser, baseline):
-    """Keep the embedding/BM25 source label constant across the isolated corpora."""
-    def chunks(path, count, limit):
-        actual = f'Source: {path}\n'
-        reference = f'Source: {baseline}\n'
-
-        def normalize(text):
-            return reference + text[len(actual):] if text.startswith(actual) else text
-
-        for chunk in parser(path, lambda text: count(normalize(text)), limit):
-            yield replace(chunk, index_text=normalize(chunk.index_text))
-    return chunks
 
 
 def main():

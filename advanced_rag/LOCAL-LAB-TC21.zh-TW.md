@@ -37,3 +37,32 @@ $work = 'advanced_rag/.runtime/tc21-repro'
 ```
 
 對照輸出保存候選、實際證據、採用摘錄、來源頁與延遲。另用 CLI 驗證逐列模式能取到定時器原文；完整相容性回歸共 88 項通過。
+## 非 Agent 前端操作
+
+在 repository 根目錄準備修正版，再啟動前端。首次建立資料時，`$work` 應是新目錄。已有修正版時可沿用，或在啟動前設定 `RAG_TC21_MANIFEST` 指向它的 `assets.json`。
+
+```powershell
+$p = 'advanced_rag/.venv/Scripts/python.exe'
+$work = 'advanced_rag/.runtime/tc21-corrected'
+if (-not (Test-Path "$work/assets.json")) {
+    & $p -m advanced_rag.manual_tc "$env:USERPROFILE/Downloads/oi-nb-h3203.pdf" $work --split-tc21
+    & $p -m advanced_rag.page_assets $work
+}
+& $p -m advanced_rag.launch_lab --port 8510
+```
+
+開啟 [TC21 本機實驗室](http://127.0.0.1:8510)，保持「結構分塊」，從側欄的「TC21 索引」切換「修正後逐列」及「修正後整表」。修正版準備好時預設逐列，另可選 PR #15 原始整表。沒有修正版時，畫面會提示準備步驟。兩種修正模式共用同一份 manifest 和搜尋用來源前綴。側欄設定也適用方法比較和文件分塊；關係查詢及原本學習版來源仍使用釘選的原始資料。
+
+逐題按「只搜尋」，查看「回答輸入」，再按「根據這批證據回答」。切換後舊結果失效。搜尋與回答 JSON 都有 `tc21_index`，並保留頁碼、chunk 與列行號。PR #15 的每路 40、top 5、短標題提升和上下文預算沿用；BGE 及相鄰擴展預設關閉。
+
+### Chrome 重測
+
+實際用 Chrome 順序執行兩組各三題，逐筆確認搜尋和回答的證據完全一致。切換時舊回答按鈕停用，沒有新生成 trace。各組均未因預算略過片段。
+
+| 問題 | 修正後逐列 | 修正後整表 |
+| --- | --- | --- |
+| 定時器 | 第 1，引用 TC21 的 120 分鐘／Stay On | TC21 第 16，未送入；引用 TC9 的 Stay On，缺 120 分鐘 |
+| 容積 | 第 1，引用 TC21 的 32 L | 第 1，引用 TC21 的 32 L |
+| 爐心溫度 | 第 1，引用 TC21 的範圍、誤差與同溫條件 | 第 1，引用 TC21 的範圍、誤差與同溫條件 |
+
+瀏覽器完整通過逐列 3/3、整表 2/3。整表定時器雖有摘錄，仍判漏答。六組搜尋與回答以本機 `advanced_rag/.runtime/lab/tc21-ui/browser-index.json` 追溯。89 項回歸通過。

@@ -88,6 +88,20 @@ def tc21_row_chunks(path, count_tokens, limit):
         raise ValueError('Both corrected TC21 tables are required for row indexing')
 
 
+def same_index_source(parser, baseline):
+    """Keep the embedding/BM25 source label constant across the isolated corpora."""
+    def chunks(path, count, limit):
+        actual = f'Source: {path}\n'
+        reference = f'Source: {baseline}\n'
+
+        def normalize(text):
+            return reference + text[len(actual):] if text.startswith(actual) else text
+
+        for chunk in parser(path, lambda text: count(normalize(text)), limit):
+            yield replace(chunk, index_text=normalize(chunk.index_text))
+    return chunks
+
+
 def describe(chunk, assets):
     row = asdict(chunk)
     return assets.link(row)

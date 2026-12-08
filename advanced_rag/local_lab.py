@@ -16,9 +16,10 @@ from advanced_rag.ask import RerankerLoadError, Runtime, runtime_arguments
 from advanced_rag.core import parse_markdown
 from advanced_rag.graph_store import MAX_HOPS, RelationStore, source_chunks
 from advanced_rag.local_models import ollama_json
+from advanced_rag.manual_tc import TC21_POWER_HEADERS, TC21_SPEC_HEADERS
 from advanced_rag.non_agent import (
     CANDIDATE_WIDTHS, DEFAULT_CANDIDATE_WIDTH, DEFAULT_HEADING_PRIORITY, direct, inspect_chunks,
-    inspect_page, query_relations, retrieval, structured_chunks,
+    inspect_page, query_relations, retrieval, same_index_source, structured_chunks, tc21_row_chunks,
 )
 from advanced_rag.page_assets import PageAssets, sha
 from advanced_rag.session_cli import MODULE, profile_defaults
@@ -26,6 +27,12 @@ from advanced_rag.session_cli import MODULE, profile_defaults
 
 METHODS = ('BM25', 'Dense', 'Hybrid')
 LAYOUTS = {'結構分塊': structured_chunks, '現況分塊': parse_markdown}
+TC21_INDEXES = {
+    '修正後逐列': 'corrected-rows',
+    '修正後整表': 'corrected-whole',
+    'PR #15 原始整表': 'legacy-whole',
+}
+LEGACY_INDEX = 'legacy-whole'
 BUDGET = 6500
 ERRORS = (OSError, ValueError, KeyError, TypeError, RuntimeError, ImportError)
 PRACTICE = {
@@ -39,7 +46,7 @@ PRACTICE = {
 def config():
     parser = argparse.ArgumentParser(add_help=False)
     runtime_arguments(parser)
-    parser.set_defaults(**profile_defaults(), no_checker=True)
+    parser.set_defaults(**profile_defaults(), no_checker=True, tc21_index=LEGACY_INDEX, index_source=None)
     return parser.parse_args([])
 
 
@@ -47,16 +54,45 @@ def fingerprint(path):
     return sha256(path.read_bytes()).hexdigest()
 
 
+def tc21_manifest_path():
+    configured = os.environ.get('RAG_TC21_MANIFEST')
+    return Path(configured) if configured else MODULE / '.runtime/tc21-corrected/assets.json'
+
+
+def corrected_tc21_assets(manifest_path, original):
+    assets = PageAssets(manifest_path)
+    if assets.source_sha256 != original.source_sha256:
+        raise ValueError('TC21 corrected index must refer to the same source PDF')
+    lines = set(assets.markdown.read_text(encoding='utf8').splitlines())
+    for headers in (TC21_SPEC_HEADERS, TC21_POWER_HEADERS):
+        if '| ' + ' | '.join(headers) + ' |' not in lines:
+            raise ValueError('TC21 manifest must contain both corrected tables')
+    return assets
+
+
+def lab_chunk_parser(layout, tc21_index, index_source):
+    parser = tc21_row_chunks if tc21_index == 'corrected-rows' else LAYOUTS[layout]
+    return same_index_source(parser, index_source) if index_source else parser
+
+
+def invalidate_searches():
+    for key in ('search', 'compare'):
+        if key in st.session_state:
+            st.session_state[key]['signature'] = None
+
+
 @st.cache_resource(max_entries=3)
 def indexed_runtime(settings, layout, manifest_digest, document_digest, model_versions):
     args = argparse.Namespace(**dict(settings))
     assets = PageAssets(args.page_manifest)
-    return Runtime(args, [assets.markdown], LAYOUTS[layout])
+    return Runtime(args, [assets.markdown], lab_chunk_parser(layout, args.tc21_index, args.index_source))
 
 
 @st.cache_data(max_entries=4, show_spinner=False)
-def document_chunks(manifest_path, manifest_digest, document_digest, layout, prompt, limit):
-    return inspect_chunks(PageAssets(manifest_path), LAYOUTS[layout], prompt, limit)
+def document_chunks(manifest_path, manifest_digest, document_digest, layout, prompt, limit,
+                    tc21_index, index_source):
+    parser = lab_chunk_parser(layout, tc21_index, index_source)
+    return inspect_chunks(PageAssets(manifest_path), parser, prompt, limit)
 
 
 @st.cache_resource(max_entries=2)
@@ -164,6 +200,9 @@ def evidence_view(row):
     cols[3].metric('入選正文', f"{row['context_chars']} 字元")
     st.caption(f"索引初次準備 {row['index_setup_seconds']:.2f} s（快取重用時為歷史值）。"
                '不同方法的排名各自解讀。')
+    if row.get('tc21_index'):
+        mode = next(label for label, value in TC21_INDEXES.items() if value == row['tc21_index'])
+        st.caption(f'TC21 索引　{mode}')
     stages = row.get('stages')
     route_ranks = {}
     if stages:
@@ -260,7 +299,8 @@ def search_page(args, assets, layout, comparison=False):
                     try:
                         row = retrieval(runtime, question, name.lower(), expand, k, args.context_chars, BUDGET,
                                         heading_priority=heading, candidate_width=width)
-                        rows[name] = {**row, 'layout': layout, 'index_acquire_seconds': acquire}
+                        rows[name] = {**row, 'layout': layout, 'index_acquire_seconds': acquire,
+                                      'tc21_index': args.tc21_index, 'index_source': args.index_source}
                     except ERRORS as exc:
                         rows[name] = {'status': 'retrieval_error', 'error': safe_error(exc, args)}
                 row = rows if comparison else rows[method]
@@ -332,7 +372,7 @@ def preview(assets, image_id):
 def chunks_page(args, assets, layout):
     chunks = document_chunks(args.page_manifest, fingerprint(args.page_manifest),
                              fingerprint(assets.markdown), layout, args.document_prompt,
-                             args.embedding_tokens)
+                             args.embedding_tokens, args.tc21_index, args.index_source)
     page = st.selectbox('頁碼', [None, *assets.by_page], format_func=lambda p:
                         page_label(assets.by_page[p]) if p else '全部頁碼')
     needle = st.text_input('章節、原文或 chunk ID').strip().casefold()
@@ -451,6 +491,14 @@ def main():
         st.caption('PANASONIC · NB-H3203')
         page = st.radio('操作', pages)
         layout = st.selectbox('分塊方式', list(LAYOUTS)) if page in pages[:3] else None
+        if layout == '結構分塊':
+            tc21_path = tc21_manifest_path()
+            label = st.selectbox('TC21 索引', list(TC21_INDEXES),
+                                 index=0 if tc21_path.is_file() else 2,
+                                 on_change=invalidate_searches)
+            args.tc21_index = TC21_INDEXES[label]
+            if not tc21_path.is_file():
+                st.caption('修正版尚未備妥。請依 TC21 操作指南產生獨立 manifest。')
         st.divider()
         st.caption('本機非 Agent RAG · 繁體中文手冊')
     st.title(page)
@@ -459,6 +507,15 @@ def main():
     except ERRORS:
         st.error('手冊或圖片 manifest 不可用。請依 M41-GUIDE.zh-TW.md 準備繁中 Markdown 與 assets.json。')
         return
+    if args.tc21_index != LEGACY_INDEX:
+        try:
+            original = assets
+            assets = corrected_tc21_assets(tc21_path, original)
+            args.page_manifest = tc21_path
+            args.index_source = str(original.markdown)
+        except ERRORS:
+            st.error('修正後 TC21 資料不可用。請依 LOCAL-LAB-TC21.zh-TW.md 檢查修正版 manifest。')
+            return
     try:
         if page in pages[:2]:
             search_page(args, assets, layout, page == pages[1])
