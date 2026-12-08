@@ -66,3 +66,5 @@ $p = 'advanced_rag/.venv/Scripts/python.exe'
 ```
 
 前後逐題 JSONL、人工提供的原文輸入及 Chrome 索引留在本機 `advanced_rag/.runtime/lab/learning-freeze/`。標準答案只在凍結規格與此報告，檢索與回答只收題目及正常取得的證據，固定重播才讀人工選定的原始摘錄。此版本未自動合併或發布正式 release。
+
+TC21 規格表抽取及整表／逐列索引比較見 [TC21 實驗與重現](LOCAL-LAB-TC21.zh-TW.md)。

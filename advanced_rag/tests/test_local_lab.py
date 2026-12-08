@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -44,7 +45,8 @@ class LocalLabTests(unittest.TestCase):
         result = {'status': 'ready', 'ranked': [], 'expanded': [], 'evidence': {'chunk': evidence},
                   'omitted_by_budget': [], 'quarantined': [], 'context_chars': 4,
                   'index_setup_seconds': 0, 'retrieval_seconds': 0}
-        with patch.object(local_lab, 'PageAssets', return_value=assets), \
+        with patch.object(local_lab, 'tc21_manifest_path', return_value=Path('missing-assets.json')), \
+             patch.object(local_lab, 'PageAssets', return_value=assets), \
              patch.object(local_lab, 'ollama_json', side_effect=OSError('offline')), \
              patch.object(local_lab, 'retrieval', return_value=result) as retrieve, \
              patch.object(local_lab, 'direct', side_effect=lambda _, row: row.update(
@@ -73,3 +75,20 @@ with lab_patch.object(lab, 'runtime_for', return_value=object()), \\
             self.assertIn('過期', runner.warning[0].value)
             retrieve.assert_called_once()
             direct.assert_called_once()
+
+    def test_corrected_tc21_asset_must_match_source_and_contain_both_tables(self):
+        from advanced_rag import local_lab
+        with TemporaryDirectory() as directory:
+            path = Path(directory) / 'document.md'
+            original = SimpleNamespace(source_sha256='same-pdf')
+            corrected = SimpleNamespace(markdown=path, source_sha256='other-pdf')
+            with patch.object(local_lab, 'PageAssets', return_value=corrected):
+                with self.assertRaisesRegex(ValueError, 'same source PDF'):
+                    local_lab.corrected_tc21_assets('manifest.json', original)
+                corrected.source_sha256 = original.source_sha256
+                path.write_text('| 項目 | 尺寸項目 | 設定或數值 | 適用條件 |\n', encoding='utf8')
+                with self.assertRaisesRegex(ValueError, 'both corrected tables'):
+                    local_lab.corrected_tc21_assets('manifest.json', original)
+                with path.open('a', encoding='utf8') as file:
+                    file.write('| 功能切換（約） | 功率 |\n')
+                self.assertEqual(local_lab.corrected_tc21_assets('manifest.json', original), corrected)
