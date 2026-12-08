@@ -12,6 +12,7 @@ from .evidence_answer import excerpt_messages, excerpt_schema, parse_excerpts, q
 from .ask import Runtime, runtime_arguments
 from .core import digest, parse_markdown
 from .graph_store import RelationStore, source_chunks
+from .manual_tc import TC21_POWER_HEADERS, TC21_SPEC_HEADERS
 from .page_assets import PageAssets
 from .session_cli import profile_defaults
 from .vision import ImageInspector
@@ -59,6 +60,32 @@ def split_panel(panel, title, prefix, count_tokens, limit):
                   line_end=last.line_end, text=text, index_text=prefix + text,
                   references=sorted({r for c in panel for r in c.references}),
                   warnings=sorted({w for c in panel for w in c.warnings}))
+
+
+def tc21_row_chunks(path, count_tokens, limit):
+    """Index corrected TC21 rows with their headers while keeping source coordinates."""
+    headers = {TC21_SPEC_HEADERS, TC21_POWER_HEADERS}
+    seen = set()
+    for chunk in structured_chunks(path, count_tokens, limit):
+        if chunk.kind != 'table' or not chunk.section.endswith(' TC21 PDF 63 疑難排解與規格 > 規格表'):
+            yield chunk
+            continue
+        header, divider, *rows = chunk.text.splitlines()
+        fields = tuple(cell.strip() for cell in header.strip('|').split('|'))
+        if fields not in headers or fields in seen:
+            raise ValueError('TC21 row indexing requires Markdown extracted with --split-tc21')
+        seen.add(fields)
+        prefix = chunk.index_text[:-len(chunk.text)]
+        for offset, row in enumerate(rows, start=2):
+            text = '\n'.join((header, divider, row))
+            line = chunk.line_start + offset
+            warnings = [w for w in chunk.warnings if not w.startswith('over_token_budget:')]
+            if count_tokens(prefix + text) > limit:
+                warnings.append('over_token_budget: TC21 row exceeds chunking limit')
+            yield replace(chunk, id=digest(f'{chunk.id}:{line}'), text=text, index_text=prefix + text,
+                          line_start=line, line_end=line, warnings=warnings)
+    if seen != headers:
+        raise ValueError('Both corrected TC21 tables are required for row indexing')
 
 
 def describe(chunk, assets):
@@ -265,6 +292,7 @@ def main():
     parser.add_argument('--layout', choices=['current', 'structured'], default='current')
     parser.add_argument('--method', choices=['bm25', 'dense', 'hybrid'], default='hybrid')
     parser.add_argument('--expand', action='store_true')
+    parser.add_argument('--tc21-rows', action='store_true', help='Index corrected TC21 by row')
     parser.add_argument('--candidate-width', type=int, choices=CANDIDATE_WIDTHS, default=DEFAULT_CANDIDATE_WIDTH)
     parser.add_argument('--heading-priority', action=argparse.BooleanOptionalAction, default=None)
     parser.add_argument('--chunk')
@@ -278,6 +306,8 @@ def main():
     if (not 1 <= args.context_estimate <= args.chat_context_tokens - 1500
             or args.context_chars <= 0):
         parser.error('Supply positive context budgets and reserve 1500 model context tokens')
+    if args.tc21_rows and (args.layout != 'structured' or args.operation not in {'chunks', 'retrieve', 'answer'}):
+        parser.error('--tc21-rows requires structured chunk, retrieval or answer mode')
     if args.trace and args.trace.exists():
         parser.error('Trace already exists')
     if args.operation in {'flat', 'graph', 'image'} and not args.query:
@@ -290,6 +320,8 @@ def main():
         assets = PageAssets(args.page_manifest)
         document = assets.markdown
         chunk_parser = structured_chunks if args.layout == 'structured' else parse_markdown
+        if args.tc21_rows:
+            chunk_parser = tc21_row_chunks
         if args.operation in {'flat', 'graph'}:
             store = RelationStore(args.graph_records, document, source_chunks(document))
             row = query_relations(store, args.query, [p.split(',') for p in args.path], args.operation)
